@@ -12,6 +12,7 @@ CLAUDE.md
 docs/paper-plan.md
 .vscode/
 ServiceSpecification-*.pdf
+.ginkgo/ 
 
 # Python / Jupyter
 __pycache__/

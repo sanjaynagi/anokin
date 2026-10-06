@@ -22,6 +22,8 @@ geopandas = ">=0.14"
 shapely = ">=2.0"
 ipykernel = ">=6.0"
 pip = ">=24.0"
+papermill = ">=2.7.0,<3"
+nbconvert = ">=7.17.1,<8"
 
 [pypi-dependencies]
-ginkgo = { path = "/Users/sanjay.nagi/Software/ginkgo", editable = true }
+ginkgo = { path = "/Users/sanjinho/Projects/ginkgo", editable = true }
