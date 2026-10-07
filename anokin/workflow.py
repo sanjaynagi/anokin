@@ -190,7 +190,7 @@ def ckmr_power_simulations(*, metadata: file, geno_dropout_filtered: file, kin_p
 
 @task("notebook")
 def relationship_classification(
-    *, pedsim_train_files: list[file], pedsim_test_files: list[file], kin_pairs: file, geno_dropout_filtered: file
+    *, pedsim_train_files: list[file], pedsim_test_files: list[file], siaya_files: list[file], kin_pairs: file, geno_dropout_filtered: file
 ):
     """Likelihood-based relationship classification trained on ped-sim pedigrees with dropout (inputs from scripts/pedsim_train.py and pedsim_run.py)."""
     return notebook(
@@ -202,6 +202,12 @@ def relationship_classification(
             table("results/relclass_anokin_ckmr.csv", name="relclass_anokin_ckmr"),
             table("results/relclass_prior_sensitivity.csv", name="relclass_prior_sensitivity"),
             table("results/relclass_inversion_masked.csv", name="relclass_inversion_masked"),
+            table("results/relclass_trust_unrelated.csv", name="relclass_trust_unrelated"),
+            table("results/relclass_trust_runs.csv", name="relclass_trust_runs"),
+            table("results/relclass_trust_error.csv", name="relclass_trust_error"),
+            table("results/relclass_learning_curve.csv", name="relclass_learning_curve"),
+            table("results/relclass_siaya_concordance.csv", name="relclass_siaya_concordance"),
+            fig("results/fig_relclass_tracks.png", name="relclass_tracks_fig"),
             table("results/relclass_anokin_inversion_masked.csv", name="relclass_anokin_inversion_masked"),
             fig("results/fig_relclass_features.png", name="relclass_features_fig"),
             fig("results/fig_relclass_performance.png", name="relclass_performance_fig"),
@@ -296,6 +302,7 @@ def main():
     relclass = relationship_classification(
         pedsim_train_files=[f"results/pedsim/train/funestus_pois_{r}.{e}" for r in rels8 for e in ("seg", "vcf.gz")] + ["results/pedsim/markers.csv"],
         pedsim_test_files=[f"results/pedsim/geno/funestus_pois_{r}.{e}" for r in rels8 for e in ("seg", "vcf.gz")],
+        siaya_files=[f"results/af1_siaya_{k}_{c}.npz" for k in ("wgs", "dart") for c in ("2RL", "3RL")] + ["results/af1_siaya_samples.csv", "results/af1_site_intersection.csv"],
         kin_pairs=kinship,
         geno_dropout_filtered=dropout,
     )

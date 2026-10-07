@@ -32,7 +32,7 @@ T1, T2, T3 = 0.177, 0.0884, 0.0442
 DBAR, WMARK = 0.09, 100
 RELS = ["po", "fs", "hs", "grandparent", "avuncular", "cousin1", "halfcousin1", "cousin2"]
 FINE = {"po": "PO", "fs": "FS", "hs": "HS", "grandparent": "GP", "avuncular": "AV", "cousin1": "C1", "halfcousin1": "HC1", "cousin2": "C2"}
-COARSE = {"PO": "PO", "FS": "FS", "HS": "2nd", "GP": "2nd", "AV": "2nd", "C1": "3rd", "HC1": "4th+", "C2": "4th+"}
+COARSE = {"UNR": "UNR", "PO": "PO", "FS": "FS", "HS": "2nd", "GP": "2nd", "AV": "2nd", "C1": "3rd", "HC1": "4th+", "C2": "4th+"}
 CLASSES = ["PO", "FS", "2nd", "3rd", "4th+"]
 
 mk = pd.read_csv(PED / "markers.csv")
@@ -76,6 +76,12 @@ def read_vcf(path):
             lines.append(np.char.count(np.array(line.rstrip("\\n").split("\\t")[9:], dtype="U3"), "1").astype(np.int8))
     return names, np.array(lines)                                                     # markers x samples, alt dosage
 
+def longest_run(b):
+    # longest run of True along axis 0 (consecutive windows), per column
+    out = np.zeros(b.shape[1], int); cur = np.zeros(b.shape[1], int)
+    for r in b: cur = np.where(r, cur + 1, 0); out = np.maximum(out, cur)
+    return out
+
 def pair_features(G, I, J, lay, chunk=800):
     G = G[lay["rows"]]; P, wstart, wlen, Mx = lay["P"], lay["wstart"], lay["wlen"], lay["M"]
     out = []
@@ -93,6 +99,7 @@ def pair_features(G, I, J, lay, chunk=800):
         ibs2 = w_same / np.maximum(w_both, 1)
         out.append(pd.DataFrame(dict(phi=prod.sum(0) / Mx / 2, ibs0_rate=opp.sum(0) / np.maximum(both.sum(0), 1), w_ibs0_zero=(w_opp == 0).mean(0), w_ibs0_le1=(w_opp <= 1).mean(0),
                                      w_ibs2_hi=(ibs2 >= 0.9).mean(0), w_ibs2_mean=ibs2.mean(0), w_phi_sd=w_phi.std(0), w_phi_hi=(w_phi >= 0.35).mean(0), w_phi_lo=(w_phi <= 0.05).mean(0),
+                                     run_ibd2like=longest_run(ibs2 >= 0.9), run_ibd2core=longest_run(ibs2 >= 0.95), run_ibd_ge1=longest_run(w_opp == 0), run_ibd_le1=longest_run(w_opp <= 1),
                                      het_min=np.minimum(he[i], he[j]), het_max=np.maximum(he[i], he[j]))))
     return pd.concat(out, ignore_index=True)
 
@@ -122,18 +129,22 @@ def true_ibd(seg_path, pairs):
     keys = [tuple(sorted((a, b))) for a, b, _ in pairs]
     return np.array([k1.get(k, 0.0) for k in keys]), np.array([k2.get(k, 0.0) for k in keys])
 
-def build(directory, ncopy, dropout_reps, seed):
-    rng = np.random.default_rng(seed); frames = {k: [] for k in LAYOUTS}
+def build(directory, ncopy, dropout_reps, seed, layouts=None):
+    layouts = layouts or LAYOUTS
+    rng = np.random.default_rng(seed); frames = {k: [] for k in layouts}
     for rel in RELS:
         names, G0 = read_vcf(directory / f"funestus_pois_{rel}.vcf.gz"); idx = {n: i for i, n in enumerate(names)}
         pairs = pairs_for(rel, ncopy); k1, k2 = true_ibd(directory / f"funestus_pois_{rel}.seg", pairs)
         I = np.array([idx[a] for a, b, _ in pairs]); J = np.array([idx[b] for a, b, _ in pairs])
+        # unrelated pairs: individuals from different replicates of the same pedigree type descend from different founders
+        cid = np.array([n.split("_")[0] for n in names]); ua = rng.integers(0, len(names), 400); ub = rng.integers(0, len(names), 400); okp = cid[ua] != cid[ub]; ua, ub = ua[okp], ub[okp]
         for r in range(dropout_reps):
             Gd = simulate_dropout(G0, rng)
-            for lname, lay in LAYOUTS.items():
+            for lname, lay in layouts.items():
                 F = pair_features(Gd, I, J, lay)
                 F["fine"] = [f for _, _, f in pairs]; F["true_k1"] = k1; F["true_k2"] = k2; F["true_phi"] = k1 / 4 + k2 / 2; F["rep"] = r; F["def"] = rel
                 F["copy_id"] = [a.split("_")[0] for a, _, _ in pairs]; frames[lname].append(F)
+                U = pair_features(Gd, ua, ub, lay); U["fine"] = "UNR"; U["true_k1"] = 0.0; U["true_k2"] = 0.0; U["true_phi"] = 0.0; U["rep"] = r; U["def"] = rel; U["copy_id"] = "unrelated"; frames[lname].append(U)
     out = {}
     for lname, fr in frames.items():
         D = pd.concat(fr, ignore_index=True); D["cls"] = D.fine.map(COARSE); out[lname] = D
@@ -145,11 +156,11 @@ code("""
 train_by = build(PED / "train", 700, 2, seed=101)
 test_by = build(PED / "geno", 150, 1, seed=202)
 train_all, test_all = train_by["all markers"], test_by["all markers"]
-train = train_all[train_all.phi >= T3].reset_index(drop=True); test = test_all[test_all.phi >= T3].reset_index(drop=True)
-print(f"training pairs {len(train_all):,} -> {len(train):,} above the candidate filter (GRM >= {T3}); test {len(test_all):,} -> {len(test):,}")
+train = train_all[(train_all.phi >= T3) & (train_all.cls != "UNR")].reset_index(drop=True); test = test_all[(test_all.phi >= T3) & (test_all.cls != "UNR")].reset_index(drop=True)
+print(f"training pairs {len(train_all[train_all.cls != 'UNR']):,} -> {len(train):,} above the candidate filter (GRM >= {T3}); test {len(test_all[test_all.cls != 'UNR']):,} -> {len(test):,}")
 print("pairs passing the filter, by class (train / test):")
 display(pd.concat([train.cls.value_counts().reindex(CLASSES), test.cls.value_counts().reindex(CLASSES)], axis=1, keys=["train", "test"]))
-print("share of each fine type passing the filter (test):"); display(test_all.assign(pass_=test_all.phi >= T3).groupby("fine").pass_.mean().round(3).to_frame("passing").T)
+print("share of each fine type passing the filter (test):"); display(test_all[test_all.cls != "UNR"].assign(pass_=test_all.phi >= T3).groupby("fine").pass_.mean().round(3).to_frame("passing").T)
 """)
 
 md("""
@@ -158,7 +169,9 @@ md("""
 Distributions of the new features by true relationship in the test set (pairs above the candidate filter).
 """)
 code("""
-FEATS_ALL = ["phi", "ibs0_rate", "w_ibs0_zero", "w_ibs0_le1", "w_ibs2_hi", "w_ibs2_mean", "w_phi_sd", "w_phi_hi", "w_phi_lo", "het_min", "het_max"]
+FEATS_FRAC = ["phi", "ibs0_rate", "w_ibs0_zero", "w_ibs0_le1", "w_ibs2_hi", "w_ibs2_mean", "w_phi_sd", "w_phi_hi", "w_phi_lo", "het_min", "het_max"]
+RUNF = ["run_ibd2like", "run_ibd2core", "run_ibd_ge1", "run_ibd_le1"]
+FEATS_ALL = FEATS_FRAC + RUNF
 summ = test.groupby("fine")[["phi", "ibs0_rate", "w_ibs0_zero", "w_ibs2_hi", "w_phi_sd", "true_k2"]].median().loc[["PO", "FS", "HS", "GP", "AV", "C1", "HC1", "C2"]]
 display(summ.round(3))
 fig, ax = plt.subplots(1, 3, figsize=(17, 4.8))
@@ -179,6 +192,7 @@ def fit(feats, tr, seed=0):
 
 MODELS = {"threshold rule (GRM kinship)": None,
           "GRM kinship alone": ["phi"], "kinship + IBS0 rate": ["phi", "ibs0_rate"],
+          "kinship + IBD window fractions + heterozygosity": FEATS_FRAC,
           "kinship + IBD pattern + heterozygosity": FEATS_ALL,
           "oracle (true kinship + true IBD2)": ["true_phi", "true_k2"]}
 fitted = {k: fit(f, train) for k, f in MODELS.items() if f}
@@ -293,7 +307,7 @@ simulations never saw. The same features are recomputed on the markers outside t
 """)
 code("""
 trm_all, tem_all = train_by["inversions masked"], test_by["inversions masked"]
-trm = trm_all[trm_all.phi >= T3].reset_index(drop=True); tem = tem_all[tem_all.phi >= T3].reset_index(drop=True)
+trm = trm_all[(trm_all.phi >= T3) & (trm_all.cls != "UNR")].reset_index(drop=True); tem = tem_all[(tem_all.phi >= T3) & (tem_all.cls != "UNR")].reset_index(drop=True)
 rows = []
 for name, feats in [("GRM kinship alone", ["phi"]), ("kinship + IBD pattern + heterozygosity", FEATS_ALL)]:
     m = fit(feats, trm); pr = pd.DataFrame(m.predict_proba(tem[feats]), columns=m.classes_)[CLASSES]; pred = pr.idxmax(axis=1).values; y = tem.cls.values
@@ -312,6 +326,147 @@ cmp_ = pd.concat([out.reset_index(drop=True)[["sample_1", "sample_2", "phi"]].he
 real_cmp = pd.DataFrame(dict(sample_1=kp.sample_1, sample_2=kp.sample_2, relationship=kp.relationship, phi_all=Fr.phi.values, phi_masked=Fm.phi.values,
                              P_FS_all=pa.FS.values, P_FS_masked=pm.FS.values, P_PO_all=pa.PO.values, P_PO_masked=pm.PO.values, P_2nd_all=pa["2nd"].values, P_2nd_masked=pm["2nd"].values)).sort_values("phi_all", ascending=False)
 print("AnoKin pairs: all markers vs inversion-masked markers"); display(real_cmp.head(10).round(3)); real_cmp.round(4).to_csv(RES / "relclass_anokin_inversion_masked.csv", index=False)
+""")
+
+md("""
+## 6. Do the IBD-pattern features hold up on real data?
+
+Everything above is validated on simulated pedigrees. The checks below test the features against real data: (a) are real unrelated pairs distributed like simulated ones (a mismatch would create false IBD signals)? (b) does the real signal in candidate pairs look like contiguous IBD blocks?
+(c) is there random genotyping error that the simulation lacks? (d) how many markers are needed? (e) on real Siaya pairs, where WGS gives the true IBD pattern at high density, do features from only the DArT-equivalent sites recover it?
+""")
+code("""
+# (a) real vs simulated unrelated pairs
+kp0 = pd.read_csv(DATA / "kin_pairs.csv"); sid0 = {s_: i for i, s_ in enumerate(geno_a.columns)}
+bad = set(kp0.sample_1) | set(kp0.sample_2)
+Hr = (G_real == 1).sum(0) / np.maximum((G_real >= 0).sum(0), 1) / LAYOUTS["all markers"]["HE"]
+okk = [i for s_, i in sid0.items() if s_ not in bad and Hr[i] <= 1.2]
+rng6 = np.random.default_rng(1)
+Iu = rng6.choice(okk, 6000); Ju = rng6.choice(okk, 6000); kk = Iu != Ju
+real_unr = pair_features(G_real, Iu[kk], Ju[kk], LAYOUTS["all markers"])
+sim_unr = test_all[test_all.fine == "UNR"]
+colsU = ["phi", "ibs0_rate", "w_ibs0_zero", "w_ibs2_hi", "w_ibs2_mean", "w_phi_sd", "w_phi_hi", "run_ibd2like", "run_ibd_ge1"]
+tab = pd.concat([real_unr[colsU].quantile([0.5, 0.99]).T.add_prefix("real_"), sim_unr[colsU].quantile([0.5, 0.99]).T.add_prefix("sim_")], axis=1)
+tab["real_max"] = real_unr[colsU].max(); tab["sim_max"] = sim_unr[colsU].max()
+print(f"real unrelated AnoKin pairs {len(real_unr):,} vs simulated unrelated pairs with dropout {len(sim_unr):,}"); display(tab.round(3)); tab.round(4).to_csv(RES / "relclass_trust_unrelated.csv")
+""")
+code("""
+# (b) contiguity: longest run of consecutive windows (about 2 Mb each; 92 in total), real pairs vs simulated types
+def window_tracks(G, I, J, lay=LAYOUTS["all markers"]):
+    G = G[lay["rows"]]; ws = lay["wstart"]; gi, gj = G[:, I], G[:, J]; both = (gi >= 0) & (gj >= 0)
+    opp = both & (((gi == 0) & (gj == 2)) | ((gi == 2) & (gj == 0))); same = both & (gi == gj)
+    wo = np.add.reduceat(opp.astype(np.int32), ws, axis=0); wsame = np.add.reduceat(same.astype(np.int32), ws, axis=0); wb = np.add.reduceat(both.astype(np.int32), ws, axis=0)
+    return wo, wsame / np.maximum(wb, 1)
+rows = [dict(group="real unrelated pairs", n=len(real_unr), ibd2like_run_median=real_unr.run_ibd2like.median(), ibd2like_run_max=real_unr.run_ibd2like.max(), ibd_ge1_run_median=real_unr.run_ibd_ge1.median(), ibd_ge1_run_max=real_unr.run_ibd_ge1.max())]
+for f_ in ["PO", "FS", "HS", "GP", "AV", "C1"]:
+    d = test_all[test_all.fine == f_]
+    rows.append(dict(group=f"simulated {f_}", n=len(d), ibd2like_run_median=d.run_ibd2like.median(), ibd2like_run_p5=d.run_ibd2like.quantile(0.05), ibd2like_run_p95=d.run_ibd2like.quantile(0.95), ibd_ge1_run_median=d.run_ibd_ge1.median(), ibd_ge1_run_p5=d.run_ibd_ge1.quantile(0.05), ibd_ge1_run_p95=d.run_ibd_ge1.quantile(0.95)))
+kp0 = kp0.copy(); Fk = pair_features(G_real, kp0.sample_1.map(sid0).values, kp0.sample_2.map(sid0).values, LAYOUTS["all markers"])
+for i in range(9):
+    rows.append(dict(group=f"real {kp0.relationship[i]} {kp0.sample_1[i][-6:]} x {kp0.sample_2[i][-6:]} (adjacent wells: {kp0.adjacent_wells[i]}, excess het: {kp0.excess_het[i]})", n=1, ibd2like_run_median=Fk.run_ibd2like[i], ibd_ge1_run_median=Fk.run_ibd_ge1[i]))
+t3 = Fk[kp0.relationship.values == "3rd"]; rows.append(dict(group="real third-degree pairs (62)", n=len(t3), ibd2like_run_median=t3.run_ibd2like.median(), ibd2like_run_max=t3.run_ibd2like.max(), ibd_ge1_run_median=t3.run_ibd_ge1.median(), ibd_ge1_run_max=t3.run_ibd_ge1.max()))
+runs = pd.DataFrame(rows); display(runs.round(1)); runs.round(2).to_csv(RES / "relclass_trust_runs.csv", index=False)
+wo, ib2 = window_tracks(G_real, kp0.sample_1.map(sid0).values[:5], kp0.sample_2.map(sid0).values[:5]); wu, iu_ = window_tracks(G_real, Iu[kk][:1], Ju[kk][:1])
+fig, axes = plt.subplots(6, 1, figsize=(13, 10), sharex=True)
+for ax, c_, ttl in zip(axes[:4], range(4), ["FS (excess heterozygosity)", "FS (clean, cross-plate)", "FS (adjacent wells)", "FS (clean)"]):
+    ax.plot(ib2[:, c_], lw=1.2); ax.axhline(0.9, color="grey", ls=":"); ax.set_ylim(0.6, 1.02); ax.set_ylabel("IBS2"); ax.set_title(f"{ttl}  {kp0.sample_1[c_][-6:]} x {kp0.sample_2[c_][-6:]}", fontsize=9)
+    a2 = ax.twinx(); a2.bar(range(len(wo)), wo[:, c_], color="C3", alpha=0.4); a2.set_ylabel("IBS0 count", color="C3")
+axes[4].plot(ib2[:, 4], lw=1.2); axes[4].set_ylim(0.6, 1.02); axes[4].set_title("'second-degree' artefact pair (adjacent wells)", fontsize=9); a2 = axes[4].twinx(); a2.bar(range(len(wo)), wo[:, 4], color="C3", alpha=0.4)
+axes[5].plot(iu_[:, 0], lw=1.2); axes[5].set_ylim(0.6, 1.02); axes[5].set_title("real unrelated pair", fontsize=9); a2 = axes[5].twinx(); a2.bar(range(len(wu)), wu[:, 0], color="C3", alpha=0.4); axes[5].set_xlabel("window (2RL then 3RL)")
+plt.tight_layout(); plt.savefig(RES / "fig_relclass_tracks.png", dpi=130, bbox_inches="tight"); plt.show()
+""")
+code("""
+# (c) random genotyping error: opposite homozygotes inside true-IBD2 windows (IBS2 >= 0.97). Real clean FS pairs vs simulated FS with added random error
+wo4, ib4 = window_tracks(G_real, kp0.sample_1.map(sid0).values[:4], kp0.sample_2.map(sid0).values[:4])
+rows = []
+for c_, nm in enumerate(["917698 x 915794 (excess het)", "915423 x 916899 (clean)", "915332 x 914830 (adjacent wells)", "915455 x 846123 (clean)"]):
+    m_ = ib4[:, c_] >= 0.97; rows.append(dict(source=f"real FS-level pair {nm}", core_windows=int(m_.sum()), ibs0_per_core_window=wo4[m_, c_].mean() if m_.any() else np.nan))
+names, G0 = read_vcf(PED / "geno" / "funestus_pois_fs.vcf.gz"); idx = {n: i for i, n in enumerate(names)}
+pf = pairs_for("fs", 150); si = np.array([idx[a] for a, _, _ in pf]); sj = np.array([idx[b] for _, b, _ in pf]); rng7 = np.random.default_rng(3)
+def add_err(G, rate):
+    out = G.copy(); m_ = (rng7.random(G.shape) < rate) & (G >= 0); out[m_] = (out[m_] + rng7.integers(1, 3, m_.sum())) % 3; return out
+Gdrop = simulate_dropout(G0, rng7)
+for rate in (0.0, 0.001, 0.002, 0.005):
+    w1, w2 = window_tracks(add_err(Gdrop, rate), si, sj); m_ = w2 >= 0.97
+    rows.append(dict(source=f"simulated FS, dropout + random genotype error {rate}", core_windows=int(m_.sum()), ibs0_per_core_window=w1[m_].mean()))
+err = pd.DataFrame(rows); display(err.round(3)); err.round(4).to_csv(RES / "relclass_trust_error.csv", index=False)
+""")
+code("""
+# (d) how many markers are needed? Retrain on random subsets of the markers (window size kept at about 2 Mb)
+def make_layout_f(keep, wmark):
+    rows_ = np.where(keep)[0]; sub = mk.iloc[rows_]; ws, wl, off = [], [], 0
+    for c, g in sub.groupby("chrom", sort=False):
+        n = len(g); nw = max(1, n // wmark); b_ = np.linspace(0, n, nw + 1).astype(int); ws += list(off + b_[:-1]); wl += list(np.diff(b_)); off += n
+    P = P_AF[rows_]; return dict(rows=rows_, P=P, wstart=np.array(ws), wlen=np.array(wl), M=len(rows_), HE=np.mean(2 * P * (1 - P)))
+rs = np.random.default_rng(7); LAY_LC = {}
+for f in (1.0, 0.5, 0.25, 0.125):
+    keep = np.ones(M, bool) if f == 1.0 else np.isin(np.arange(M), rs.choice(M, int(M * f), replace=False))
+    LAY_LC[f] = make_layout_f(keep, max(8, int(round(100 * f))))
+trL = build(PED / "train", 700, 2, seed=101, layouts=LAY_LC); teL = build(PED / "geno", 150, 1, seed=202, layouts=LAY_LC)
+rows = []
+for f in LAY_LC:
+    tr_ = trL[f][(trL[f].phi >= T3) & (trL[f].cls != "UNR")]; te_ = teL[f][(teL[f].phi >= T3) & (teL[f].cls != "UNR")]
+    for name, feats in [("kinship alone", ["phi"]), ("all features", FEATS_ALL), ("without IBS0 features", [x for x in FEATS_ALL if "ibs0" not in x and x != "run_ibd_le1" and x != "run_ibd_ge1"])]:
+        m = fit(feats, tr_); pr = pd.DataFrame(m.predict_proba(te_[feats]), columns=m.classes_)[CLASSES]; pred = pr.idxmax(axis=1).values; y = te_.cls.values
+        cm = pd.crosstab(pd.Series(y), pd.Series(pred)).reindex(index=CLASSES, columns=CLASSES, fill_value=0)
+        rows.append(dict(markers=LAY_LC[f]["M"], model=name, accuracy=(pred == y).mean(), FS_auc=roc_auc_score(y == "FS", pr["FS"]), FS_recall=cm.loc["FS", "FS"] / cm.loc["FS"].sum(), PO_FS_confusions=int(cm.loc["PO", "FS"] + cm.loc["FS", "PO"])))
+lc = pd.DataFrame(rows); display(lc.pivot_table(index=["markers", "model"], values=["accuracy", "FS_auc", "FS_recall", "PO_FS_confusions"]).round(3)); lc.round(4).to_csv(RES / "relclass_learning_curve.csv", index=False)
+""")
+code("""
+# (e) real-data concordance with WGS: Siaya Af1 samples. IBD windows from ~700k WGS markers (the 'truth') vs features from only the DArT-equivalent sites (no dropout, real LD and structure)
+from scipy.stats import spearmanr
+smp = pd.read_csv(RES / "af1_siaya_samples.csv").set_index("sample_id")
+wz = [np.load(RES / f"af1_siaya_wgs_{c}.npz", allow_pickle=True) for c in ["2RL", "3RL"]]; ids_s = wz[0]["samples"].astype(str)
+Gw = np.concatenate([z["geno"] for z in wz]); chr_w = np.concatenate([[c] * len(z["geno"]) for c, z in zip(["2RL", "3RL"], wz)]); pos_w = np.concatenate([z["pos"] for z in wz])
+dz = [np.load(RES / f"af1_siaya_dart_{c}.npz", allow_pickle=True) for c in ["2RL", "3RL"]]
+Gd_s = np.concatenate([z["geno"] for z in dz]); aid = np.concatenate([z["alleleid"] for z in dz]).astype(str)
+ixs = pd.read_csv(RES / "af1_site_intersection.csv").set_index("AlleleID"); sel_ = ixs.loc[aid, "dropout_filtered"].values.astype(bool); aid = aid[sel_]; Gd_s = Gd_s[sel_]
+dm = ixs.loc[aid, ["chrom", "pos"]].reset_index(); o_ = np.lexsort((dm.pos.values, dm.chrom.map({"2RL": 0, "3RL": 1}).values)); dm = dm.iloc[o_].reset_index(drop=True); Gd_s = Gd_s[o_]
+sm_ = smp.loc[ids_s]; kp_ = ((sm_.mean_cov >= 10) & (sm_.contam_pct <= 3)).values; ids_s = ids_s[kp_]; Gw = Gw[:, kp_]; Gd_s = Gd_s[:, kp_]
+Pd = np.clip(np.nanmean(np.where(Gd_s >= 0, Gd_s, np.nan).astype(float), axis=1) / 2, 1e-3, 1 - 1e-3).astype(np.float32)
+ws_, wl_, off, wpos = [], [], 0, []
+for c in ["2RL", "3RL"]:
+    g = dm[dm.chrom == c]; n = len(g); nw = max(1, int(round(n / (Gd_s.shape[0] / 92)))); b_ = np.linspace(0, n, nw + 1).astype(int)
+    ws_ += list(off + b_[:-1]); wl_ += list(np.diff(b_)); wpos += [(c, int(g.pos.values[x])) for x in b_[:-1]]; off += n
+lay_s = dict(rows=np.arange(Gd_s.shape[0]), P=Pd, wstart=np.array(ws_), wlen=np.array(wl_), M=Gd_s.shape[0], HE=np.mean(2 * Pd * (1 - Pd)))
+wg_start = []
+for c in ["2RL", "3RL"]:
+    pc = np.where(chr_w == c)[0]
+    for (cc, p0) in [w for w in wpos if w[0] == c]: wg_start.append(pc[0] + np.searchsorted(pos_w[pc], p0))
+wg_start = np.array(wg_start)
+def king_wgs(G, block=200_000):
+    n = G.shape[1]; hh = np.zeros((n, n)); ibs0 = np.zeros((n, n)); nh = np.zeros(n)
+    for a in range(0, G.shape[0], block):
+        g = G[a:a + block].T; h = (g == 1).astype(np.float32); h0 = (g == 0).astype(np.float32); h2 = (g == 2).astype(np.float32)
+        hh += h @ h.T; x = h0 @ h2.T; ibs0 += x + x.T; nh += h.sum(1)
+    k = (hh - 2 * ibs0) / (nh[:, None] + nh[None, :]); np.fill_diagonal(k, 0.5); return k
+inv_w = np.zeros(len(pos_w), bool)
+for c_, s_, e_ in INV.values(): inv_w |= (chr_w == c_) & (pos_w >= s_) & (pos_w <= e_)
+Kw = king_wgs(Gw[~inv_w]); iu_s = np.triu_indices(len(ids_s), 1); kv = Kw[iu_s]
+rng8 = np.random.default_rng(5); close = np.where(kv > 0.0884)[0]; unr = rng8.choice(np.where(kv < 0.0442)[0], 3000, replace=False)
+sel_idx = np.r_[close, unr]; Is, Js = iu_s[0][sel_idx], iu_s[1][sel_idx]; kin_w = kv[sel_idx]; isclose = np.arange(len(Is)) < len(close)
+Fd = pair_features(Gd_s, Is, Js, lay_s)
+ibs0w, ibs2w = [], []
+for a in range(0, len(Is), 200):
+    gi, gj = Gw[:, Is[a:a + 200]], Gw[:, Js[a:a + 200]]; both = (gi >= 0) & (gj >= 0)
+    opp = both & (((gi == 0) & (gj == 2)) | ((gi == 2) & (gj == 0))); same = both & (gi == gj)
+    wo_ = np.add.reduceat(opp.astype(np.int32), wg_start, axis=0); wsm = np.add.reduceat(same.astype(np.int32), wg_start, axis=0); wb_ = np.add.reduceat(both.astype(np.int32), wg_start, axis=0)
+    ibs0w.append(wo_ / np.maximum(wb_, 1)); ibs2w.append(wsm / np.maximum(wb_, 1))
+ibs0w, ibs2w = np.concatenate(ibs0w, axis=1), np.concatenate(ibs2w, axis=1)
+k2w = ((ibs2w >= 0.97) & (ibs0w < 0.002)).mean(0); k0w = (ibs0w >= 0.01).mean(0)
+rows = [dict(check="WGS-defined IBD2 window fraction, close pairs / unrelated pairs", value=f"median {np.median(k2w[isclose]):.3f} (n={isclose.sum()}) / max {k2w[~isclose].max():.3f}"),
+        dict(check="Spearman: DArT-equivalent IBD2-like window fraction vs WGS IBD2 fraction (close pairs)", value=f"{spearmanr(Fd.w_ibs2_hi[isclose], k2w[isclose])[0]:.3f}"),
+        dict(check="Spearman: DArT-equivalent IBD>=1 window fraction vs WGS (1 - IBD0 fraction)", value=f"{spearmanr(Fd.w_ibs0_zero[isclose], 1 - k0w[isclose])[0]:.3f}"),
+        dict(check="Spearman: DArT-equivalent GRM kinship vs WGS kinship", value=f"{spearmanr(Fd.phi[isclose], kin_w[isclose])[0]:.3f}"),
+        dict(check="DArT-equivalent IBD2-like window fraction in unrelated pairs: 99th percentile / max", value=f"{Fd.w_ibs2_hi[~isclose].quantile(0.99):.3f} / {Fd.w_ibs2_hi[~isclose].max():.3f}")]
+# the classifier trained on simulation, applied to the real Siaya pairs (DArT-equivalent features)
+m_main = fitted["kinship + IBD pattern + heterozygosity"]; cand = Fd.phi.values >= T3
+prs = pd.DataFrame(m_main.predict_proba(Fd.loc[cand, FEATS_ALL]), columns=m_main.classes_)[CLASSES]; pred_s = prs.idxmax(axis=1).values; k2c = k2w[cand]
+fsT = test_all[test_all.fine == "FS"]
+rows += [dict(check="simulated full siblings: true IBD2 fraction P(<0.02) / P(<0.10) / median", value=f"{(fsT.true_k2 < 0.02).mean():.2f} / {(fsT.true_k2 < 0.10).mean():.2f} / {fsT.true_k2.median():.3f}"),
+         dict(check=f"real Siaya pairs predicted FS (n={(pred_s == 'FS').sum()}): WGS IBD2 fraction P(<0.02) / P(<0.10) / median", value=f"{(k2c[pred_s == 'FS'] < 0.02).mean():.2f} / {(k2c[pred_s == 'FS'] < 0.10).mean():.2f} / {np.median(k2c[pred_s == 'FS']):.3f}"),
+         dict(check=f"real pairs with clear WGS IBD2 (>= 0.02; only full siblings have IBD2; n={(k2c >= 0.02).sum()}): fraction predicted FS", value=f"{(pred_s[k2c >= 0.02] == 'FS').mean():.3f}"),
+         dict(check="real Siaya pairs predicted PO", value=str(int((pred_s == "PO").sum())))]
+conc = pd.DataFrame(rows); display(conc); conc.to_csv(RES / "relclass_siaya_concordance.csv", index=False)
 """)
 
 md("## Summary")
