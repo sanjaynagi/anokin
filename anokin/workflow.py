@@ -81,6 +81,26 @@ def halfsib_analysis(*, kin_pairs: file, geno_dropout_filtered: file, metadata: 
     )
 
 
+@task("notebook")
+def malariagen_integration(*, af1_files: list[file], geno_filtered: file, metadata: file):
+    """Af1 integration. ``af1_files`` are produced off-site by scripts/af1_extract_genotypes.py."""
+    return notebook(
+        path="notebooks/09_malariagen_integration.ipynb",
+        output=[
+            table("results/af1_locus_intersection_summary.csv", name="af1_locus_summary"),
+            table("results/af1_diversity_fst.csv", name="af1_diversity_fst"),
+            table("results/af1_fst_baseline.csv", name="af1_fst_baseline"),
+            table("results/af1_species_check.csv", name="af1_species_check"),
+            table("results/af1_local_pca.csv", name="af1_local_pca"),
+            table("results/af1_inversion_candidates.csv", name="af1_inversion_candidates"),
+            table("results/af1_inversion_karyotype_groups.csv", name="af1_inversion_karyotypes"),
+            fig("results/fig_af1_pca.png", name="af1_pca"),
+            fig("results/fig_af1_diversity.png", name="af1_diversity"),
+            fig("results/fig_af1_local_pca.png", name="af1_local_pca_fig"),
+        ],
+    )
+
+
 # ---------------------------------------------------------------------------
 # Flow — wires the DAG
 # ---------------------------------------------------------------------------
@@ -109,4 +129,16 @@ def main():
     ckmr = ckmr_estimation(kin_pairs=kinship, metadata=metadata)
     halfsib = halfsib_analysis(kin_pairs=kinship, geno_dropout_filtered=dropout, metadata=metadata)
 
-    return [explore, spatial, ckmr, halfsib]
+    # Phase 3: Population genomic context (Af1 genotypes extracted on hyperion)
+    af1_files = [
+        f"results/af1_{x}"
+        for x in [
+            "site_intersection.csv",
+            "ref_samples.csv", "c38_samples.csv",
+            "ref_geno_2RL.npz", "ref_geno_3RL.npz", "ref_geno_X.npz",
+            "c38_geno_2RL.npz", "c38_geno_3RL.npz", "c38_geno_X.npz",
+        ]
+    ]
+    af1 = malariagen_integration(af1_files=af1_files, geno_filtered=qc, metadata=metadata)
+
+    return [explore, spatial, ckmr, halfsib, af1]
