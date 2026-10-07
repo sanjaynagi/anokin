@@ -128,6 +128,23 @@ def kenyan_wgs_kinship(
     )
 
 
+@task("notebook")
+def dropout_correction_validation(
+    *, siaya_files: list[file], af1_site_intersection: file, geno_dropout_filtered: file, kin_pairs: file
+):
+    """Simulate allelic dropout on Siaya WGS (known kinship) and validate kinship estimators."""
+    return notebook(
+        path="notebooks/10b_dropout_correction_validation.ipynb",
+        output=[
+            table("results/dropout_sim_realism.csv", name="dropout_sim_realism"),
+            table("results/dropout_sim_dense_summary.csv", name="dropout_sim_dense"),
+            table("results/dropout_sim_sparse_summary.csv", name="dropout_sim_sparse"),
+            table("results/dropout_corrected_anokin.csv", name="dropout_corrected_anokin"),
+            fig("results/fig_dropout_sim_dense.png", name="dropout_sim_dense_fig"),
+        ],
+    )
+
+
 # ---------------------------------------------------------------------------
 # Flow — wires the DAG
 # ---------------------------------------------------------------------------
@@ -186,4 +203,11 @@ def main():
         af1_site_intersection="results/af1_site_intersection.csv",
     )
 
-    return [explore, spatial, ckmr, halfsib, af1, wgs]
+    dropout_val = dropout_correction_validation(
+        siaya_files=siaya_files,
+        af1_site_intersection="results/af1_site_intersection.csv",
+        geno_dropout_filtered=dropout,
+        kin_pairs=kinship,
+    )
+
+    return [explore, spatial, ckmr, halfsib, af1, wgs, dropout_val]
