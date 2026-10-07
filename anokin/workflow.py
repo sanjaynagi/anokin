@@ -108,6 +108,26 @@ def malariagen_integration(
     )
 
 
+@task("notebook")
+def kenyan_wgs_kinship(
+    *, siaya_files: list[file], geno_dropout_filtered: file, af1_site_intersection: file
+):
+    """Kinship in Af1 Siaya WGS. ``siaya_files`` come from scripts/af1_extract_siaya_wgs.py (hyperion)."""
+    return notebook(
+        path="notebooks/10_kenyan_wgs_kinship.ipynb",
+        output=[
+            table("results/wgs_kinship_summary.csv", name="wgs_kinship_summary"),
+            table("results/wgs_kin_pairs.csv", name="wgs_kin_pairs"),
+            table("results/wgs_kin_bands.csv", name="wgs_kin_bands"),
+            table("results/wgs_detection_at_dart_density.csv", name="wgs_detection"),
+            table("results/wgs_inversion_bias.csv", name="wgs_inversion_bias"),
+            table("results/anokin_kinship_scale_diagnostic.csv", name="anokin_kinship_scale"),
+            fig("results/fig_wgs_kinship.png", name="wgs_kinship"),
+            fig("results/fig_wgs_kin_pairs.png", name="wgs_kin_pairs_fig"),
+        ],
+    )
+
+
 # ---------------------------------------------------------------------------
 # Flow — wires the DAG
 # ---------------------------------------------------------------------------
@@ -154,4 +174,16 @@ def main():
         af1_files=af1_files, published=published, geno_filtered=qc, metadata=metadata
     )
 
-    return [explore, spatial, ckmr, halfsib, af1]
+    # Phase 4: Kinship in Af1 Kenyan (Siaya) WGS samples, platform comparison
+    siaya_files = [
+        "results/af1_siaya_samples.csv",
+        "results/af1_siaya_wgs_2RL.npz", "results/af1_siaya_wgs_3RL.npz",
+        "results/af1_siaya_dart_2RL.npz", "results/af1_siaya_dart_3RL.npz",
+    ]
+    wgs = kenyan_wgs_kinship(
+        siaya_files=siaya_files,
+        geno_dropout_filtered=dropout,
+        af1_site_intersection="results/af1_site_intersection.csv",
+    )
+
+    return [explore, spatial, ckmr, halfsib, af1, wgs]
