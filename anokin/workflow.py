@@ -82,7 +82,9 @@ def halfsib_analysis(*, kin_pairs: file, geno_dropout_filtered: file, metadata: 
 
 
 @task("notebook")
-def malariagen_integration(*, af1_files: list[file], geno_filtered: file, metadata: file):
+def malariagen_integration(
+    *, af1_files: list[file], published: list[file], geno_filtered: file, metadata: file
+):
     """Af1 integration. ``af1_files`` are produced off-site by scripts/af1_extract_genotypes.py."""
     return notebook(
         path="notebooks/09_malariagen_integration.ipynb",
@@ -96,7 +98,12 @@ def malariagen_integration(*, af1_files: list[file], geno_filtered: file, metada
             table("results/af1_inversion_karyotype_groups.csv", name="af1_inversion_karyotypes"),
             fig("results/fig_af1_pca.png", name="af1_pca"),
             fig("results/fig_af1_diversity.png", name="af1_diversity"),
+            table("results/af1_published_cohort_assignment.csv", name="af1_published_cohorts"),
+            table("results/af1_inversion_vs_published.csv", name="af1_inversion_vs_published"),
+            table("results/af1_published_karyotype_concordance.csv", name="af1_karyotype_concordance"),
+            table("results/af1_anokin_predicted_karyotypes.csv", name="af1_anokin_karyotypes"),
             fig("results/fig_af1_local_pca.png", name="af1_local_pca_fig"),
+            fig("results/fig_af1_published_clusters.png", name="af1_published_clusters"),
         ],
     )
 
@@ -139,6 +146,12 @@ def main():
             "c38_geno_2RL.npz", "c38_geno_3RL.npz", "c38_geno_X.npz",
         ]
     ]
-    af1 = malariagen_integration(af1_files=af1_files, geno_filtered=qc, metadata=metadata)
+    published = [
+        "data/science_adu3596_table_s1.xlsx",  # Science adu3596 Table S1: PCA_cohort, karyotypes
+        "data/science_adu3596_table_s2.xlsx",  # Table S2: inversion breakpoints
+    ]
+    af1 = malariagen_integration(
+        af1_files=af1_files, published=published, geno_filtered=qc, metadata=metadata
+    )
 
     return [explore, spatial, ckmr, halfsib, af1]

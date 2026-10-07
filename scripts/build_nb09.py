@@ -15,6 +15,7 @@ Places the Lake Kanyaboli *An. funestus* in continental context using the Malari
 3. **Diversity and differentiation** — He at shared loci, Hudson Fst vs Af1 regions
 4. **Species confirmation** — nearest Af1 neighbours (including non-*funestus* taxa)
 5. **Inversion candidates** — local PCA along the genome in Af1 to find karyotype-like blocks, and DArTseq marker overlap
+6. **Agreement with the published Af1 clusters and inversions** (Science adu3596 Tables S1/S2)
 
 **Data provenance.** Af1 genotypes at DArT marker positions were extracted on the LSTM `hyperion` server by
 `scripts/af1_extract_genotypes.py` (the Af1 zarr is too large to stream in a notebook). That script writes the small
@@ -321,6 +322,100 @@ kar = pd.DataFrame(rows); display(kar); kar.to_csv(RES / "af1_inversion_karyotyp
 """)
 
 md("""
+## 7. Agreement with the published Af1 clusters and inversions
+
+Source: Science (adu3596) supplementary Table S1 (per-sample `PCA_cohort` and inversion karyotypes, 656 modern samples) and Table S2
+(inversion breakpoints, AfunGA1). Only reference samples that are in that table carry published labels; C38 (2023) and the AnoKin
+samples are not in it. A kNN classifier is trained on the labelled reference samples in our PC space, its accuracy is checked by
+cross-validation against the published labels, and it is then applied to AnoKin and C38.
+""")
+code("""
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.model_selection import cross_val_predict
+from sklearn.metrics import adjusted_rand_score
+
+pub = pd.read_excel(DATA / "science_adu3596_table_s1.xlsx", sheet_name="TAB2 Sample,Seq,CohortInfo")
+pub = pub[["VBS_sample_id", "PCA_cohort", "geographic_cohort", "FILTER_pca"] + [c for c in pub.columns if c.startswith("karyotype_")]].set_index("VBS_sample_id")
+lab = ref_s.join(pub, how="left")
+lab_ok = lab.PCA_cohort.notna().to_numpy()
+print(f"reference samples with published cohort: {lab_ok.sum()} of {len(lab)}; C38 in table: {c38_s.index.isin(pub.index).sum()} of {len(c38_s)}")
+print(lab.loc[lab_ok].PCA_cohort.value_counts().to_string())
+
+NPC = 5
+clf = KNeighborsClassifier(n_neighbors=7)
+Xl, yl = ref_pc[lab_ok, :NPC], lab.PCA_cohort.to_numpy(dtype=object)[lab_ok]
+cv_pred = cross_val_predict(clf, Xl, yl, cv=5)
+print(f"5-fold agreement with published PCA_cohort (PC1-{NPC}): {(cv_pred == yl).mean():.3f}")
+display(pd.crosstab(pd.Series(yl, name="published"), pd.Series(cv_pred, name="predicted")))
+
+clf.fit(Xl, yl)
+def cohort_table(pc, name):
+    pr = clf.predict(pc[:, :NPC]); pp = clf.predict_proba(pc[:, :NPC])
+    d = clf.kneighbors(pc[:, :NPC], n_neighbors=1)[0].ravel()
+    return pd.Series(pr).value_counts().rename(name), pd.Series(pp.mean(0), index=clf.classes_, name=name), np.median(d)
+t_ano, p_ano, d_ano = cohort_table(ano_pc, "AnoKin"); t_c38, p_c38, d_c38_ = cohort_table(c38_pc, "C38")
+coh = pd.concat([t_ano, t_c38], axis=1).fillna(0).astype(int)
+coh_p = pd.concat([p_ano, p_c38], axis=1).round(3)
+print("Predicted published cohort (counts):"); display(coh)
+print("Mean class probability:"); display(coh_p)
+print(f"median distance to nearest labelled reference sample (PC1-{NPC}): AnoKin {d_ano:.2f}, C38 {d_c38_:.2f}")
+coh.to_csv(RES / "af1_published_cohort_assignment.csv")
+""")
+code("""
+fig, axes = plt.subplots(1, 2, figsize=(14, 5.5))
+cpal = dict(zip(sorted(set(yl)), sns.color_palette("tab10", len(set(yl)))))
+for ax, (a, b) in zip(axes, [(0, 1), (2, 3)]):
+    ax.scatter(ref_pc[~lab_ok, a], ref_pc[~lab_ok, b], s=8, color="lightgrey", label="Af1 ref (no published label)")
+    for k_, c_ in cpal.items():
+        m_ = lab_ok.copy(); m_[lab_ok] = yl == k_
+        ax.scatter(ref_pc[m_, a], ref_pc[m_, b], s=16, color=c_, label=k_)
+    ax.scatter(c38_pc[:, a], c38_pc[:, b], s=45, marker="D", facecolor="yellow", edgecolor="k", linewidth=0.8, label="Af1 C38", zorder=4)
+    ax.scatter(ano_pc[:, a], ano_pc[:, b], s=10, marker="x", color="k", alpha=0.4, linewidth=0.7, label="AnoKin", zorder=3)
+    ax.set_xlabel(f"PC{a+1}"); ax.set_ylabel(f"PC{b+1}")
+axes[0].legend(fontsize=7)
+plt.tight_layout(); plt.savefig(RES / "fig_af1_published_clusters.png", dpi=150, bbox_inches="tight"); plt.show()
+""")
+code("""
+# Published inversion breakpoints (Table S2, 'Genomic Coordinates'). 2Ra has a second interval listed (34.94-39.36 Mb) that we do not use;
+# 2Rt is only seen heterozygous in Cameroon and is skipped.
+INV = {"2Ra": ("2RL", 25458000, 29454000), "2Rh": ("2RL", 29517507, 39362207),
+       "3Ra": ("3RL", 2219305, 12234590), "3Rb": ("3RL", 21361107, 34095918), "3La": ("3RL", 57224763, 76882000)}
+
+# (a) our blind blocks vs published breakpoints
+rows = []
+for b in blocks[blocks.level == "relaxed"].itertuples():
+    best = max(((n, max(0, min(b.end, e) - max(b.start, s)) / (b.end - b.start), max(0, min(b.end, e) - max(b.start, s)) / (e - s))
+                for n, (c, s, e) in INV.items() if c == b.chrom), key=lambda x: x[1] * x[2])
+    rows.append(dict(our_block=f"{b.chrom}:{b.start/1e6:.1f}-{b.end/1e6:.1f} Mb", best_published=best[0],
+                     frac_of_ours_inside=round(best[1], 2), frac_of_published_covered=round(best[2], 2)))
+ovl = pd.DataFrame(rows); display(ovl); ovl.to_csv(RES / "af1_inversion_vs_published.csv", index=False)
+""")
+code("""
+# (b) per published inversion: do windowed-PCA groups in our DArT-marker space reproduce the published karyotypes, and what are AnoKin's?
+res, ano_kar = [], {}
+for name, (c, s, e) in INV.items():
+    mask = ((pos.chrom == c) & pos.pos.between(s, e)).values
+    ids = fp.index[mask]
+    mb = PCA(1, random_state=0).fit(fp.loc[ids].T.values)
+    sc_ref = mb.transform(fp.loc[ids].T.values).ravel()
+    y = lab[f"karyotype_{name}"].to_numpy(dtype=object)
+    ok = lab_ok & pd.notna(y).astype(bool)
+    kn = KNeighborsClassifier(n_neighbors=7)
+    cvp = cross_val_predict(kn, sc_ref[ok].reshape(-1, 1), y[ok].astype(str), cv=5)
+    acc = (cvp == y[ok].astype(str)).mean()
+    base = pd.Series(y[ok].astype(str)).value_counts(normalize=True).max()
+    kn.fit(sc_ref[ok].reshape(-1, 1), y[ok].astype(str))
+    Xa = ano.loc[ids].sub(2 * p[ids], axis=0).div(np.sqrt(2 * p[ids] * (1 - p[ids])), axis=0).fillna(0).T.values
+    pa = kn.predict(mb.transform(Xa).ravel().reshape(-1, 1))
+    ano_kar[name] = pd.Series(pa).value_counts()
+    res.append(dict(inversion=name, markers=int(mask.sum()), n_labelled=int(ok.sum()), cv_accuracy=round(acc, 3), majority_baseline=round(base, 3)))
+kres = pd.DataFrame(res); display(kres)
+akar = pd.DataFrame(ano_kar).fillna(0).astype(int); akar.index.name = "AnoKin predicted karyotype"
+display(akar)
+kres.to_csv(RES / "af1_published_karyotype_concordance.csv", index=False); akar.to_csv(RES / "af1_anokin_predicted_karyotypes.csv")
+""")
+
+md("""
 ## Summary
 """)
 code("""
@@ -329,6 +424,7 @@ print(f"- {summary.loc['total','usable']:.0f} of {summary.loc['total','mapped']:
 print(f"- PCA: nearest Af1 neighbours of AnoKin are mostly '{nearest}' ({top.iloc[0]:.0%} of neighbour slots).")
 print(f"- Fst vs C38 = {div.loc[div.group=='Af1 C38','Fst_vs_AnoKin'].iloc[0]:.4f}; closest Af1 region by Fst: {div[~div.group.str.startswith(('AnoKin','Af1 C38'))].iloc[0].group}.")
 print(f"- Species check: {int(sp.flag.sum())} of {len(sp)} AnoKin samples flagged.")
+print("- Published-cohort agreement (CV): " + f"{(cv_pred == yl).mean():.0%}" + "; AnoKin assigned: " + ", ".join(f"{k}={v}" for k, v in coh.AnoKin.items() if v) + ".")
 print("- Candidate inversion blocks:", "; ".join(f"{r.level}: {r.block}" for r in kar.itertuples()))
 """)
 
