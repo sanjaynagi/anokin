@@ -24,6 +24,7 @@ ipykernel = ">=6.0"
 pip = ">=24.0"
 papermill = ">=2.7.0,<3"
 nbconvert = ">=7.17.1,<8"
+libboost-headers = ">=1.92.0,<2"
 
 [pypi-dependencies]
 ginkgo = { path = "/Users/sanjinho/Projects/ginkgo", editable = true }
