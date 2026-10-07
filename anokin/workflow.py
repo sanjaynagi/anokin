@@ -167,6 +167,27 @@ def pedigree_simulations(
     )
 
 
+@task("notebook")
+def ckmr_power_simulations(*, metadata: file, geno_dropout_filtered: file, kin_pairs: file):
+    """Sample-size and dispersal-kernel power simulations (uses the AnoKin household layout and FS pairs)."""
+    return notebook(
+        path="notebooks/12_ckmr_power_simulations.ipynb",
+        output=[
+            table("results/power_sample_size.csv", name="power_sample_size"),
+            table("results/power_hs_contamination.csv", name="power_hs_contamination"),
+            table("results/power_samples_needed.csv", name="power_samples_needed"),
+            table("results/power_dispersal_frame.csv", name="power_dispersal_frame"),
+            table("results/power_dispersal_recovery.csv", name="power_dispersal_recovery"),
+            table("results/power_dispersal_frame_aware.csv", name="power_dispersal_frame_aware"),
+            table("results/power_dispersal_shape.csv", name="power_dispersal_shape"),
+            table("results/power_dispersal_false_pairs.csv", name="power_dispersal_false_pairs"),
+            table("results/power_dispersal_anokin.csv", name="power_dispersal_anokin"),
+            fig("results/fig_power_sample_size.png", name="power_sample_size_fig"),
+            fig("results/fig_power_dispersal.png", name="power_dispersal_fig"),
+        ],
+    )
+
+
 # ---------------------------------------------------------------------------
 # Flow — wires the DAG
 # ---------------------------------------------------------------------------
@@ -246,4 +267,7 @@ def main():
         wgs_outputs=wgs,
     )
 
-    return [explore, spatial, ckmr, halfsib, af1, wgs, dropout_val, pedsim]
+    # Phase 6: power simulations (sample size for CKMR; dispersal kernel recovery)
+    power = ckmr_power_simulations(metadata=metadata, geno_dropout_filtered=dropout, kin_pairs=kinship)
+
+    return [explore, spatial, ckmr, halfsib, af1, wgs, dropout_val, pedsim, power]
