@@ -188,6 +188,27 @@ def ckmr_power_simulations(*, metadata: file, geno_dropout_filtered: file, kin_p
     )
 
 
+@task("notebook")
+def relationship_classification(
+    *, pedsim_train_files: list[file], pedsim_test_files: list[file], kin_pairs: file, geno_dropout_filtered: file
+):
+    """Likelihood-based relationship classification trained on ped-sim pedigrees with dropout (inputs from scripts/pedsim_train.py and pedsim_run.py)."""
+    return notebook(
+        path="notebooks/13_relationship_classification.ipynb",
+        output=[
+            table("results/relclass_performance.csv", name="relclass_performance"),
+            table("results/relclass_fs_detection.csv", name="relclass_fs_detection"),
+            table("results/relclass_anokin_pairs.csv", name="relclass_anokin_pairs"),
+            table("results/relclass_anokin_ckmr.csv", name="relclass_anokin_ckmr"),
+            table("results/relclass_prior_sensitivity.csv", name="relclass_prior_sensitivity"),
+            table("results/relclass_inversion_masked.csv", name="relclass_inversion_masked"),
+            table("results/relclass_anokin_inversion_masked.csv", name="relclass_anokin_inversion_masked"),
+            fig("results/fig_relclass_features.png", name="relclass_features_fig"),
+            fig("results/fig_relclass_performance.png", name="relclass_performance_fig"),
+        ],
+    )
+
+
 # ---------------------------------------------------------------------------
 # Flow — wires the DAG
 # ---------------------------------------------------------------------------
@@ -270,4 +291,13 @@ def main():
     # Phase 6: power simulations (sample size for CKMR; dispersal kernel recovery)
     power = ckmr_power_simulations(metadata=metadata, geno_dropout_filtered=dropout, kin_pairs=kinship)
 
-    return [explore, spatial, ckmr, halfsib, af1, wgs, dropout_val, pedsim, power]
+    # Phase 7: likelihood-based relationship classification (training pedigrees from scripts/pedsim_train.py)
+    rels8 = ["po", "fs", "hs", "grandparent", "avuncular", "cousin1", "halfcousin1", "cousin2"]
+    relclass = relationship_classification(
+        pedsim_train_files=[f"results/pedsim/train/funestus_pois_{r}.{e}" for r in rels8 for e in ("seg", "vcf.gz")] + ["results/pedsim/markers.csv"],
+        pedsim_test_files=[f"results/pedsim/geno/funestus_pois_{r}.{e}" for r in rels8 for e in ("seg", "vcf.gz")],
+        kin_pairs=kinship,
+        geno_dropout_filtered=dropout,
+    )
+
+    return [explore, spatial, ckmr, halfsib, af1, wgs, dropout_val, pedsim, power, relclass]
