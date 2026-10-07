@@ -22,3 +22,6 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# third-party tools built locally (see scripts/build_pedsim.sh)
+tools/
