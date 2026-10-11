@@ -1,7 +1,7 @@
 """Figure 1: AnoKin study design and sampling. (a) process schematic, (b) map of houses (area and colour increase with the number of genotyped
-mosquitoes; original wedge and the area added from 7 March), (c) mosquitoes per collection date, (d) share of mosquitoes by house size.
+mosquitoes; sampling wedge from the lake's NE corner), (c) mosquitoes per collection date, (d) share of mosquitoes by house size.
 Run from the project root:  pixi run python scripts/fig_study_map.py
-Inputs: data/master_metadata.csv, data/geno_dropout_filtered.csv (sample list), spatial/sampling_wedge.gpkg, spatial/kml_atsb.kml, spatial/naturalearth/*
+Inputs: data/master_metadata.csv, data/geno_dropout_filtered.csv (sample list), spatial/point.gpkg (wedge apex), spatial/kml_atsb.kml, spatial/shapefiles/Africa_waterbody.shp (Lake Kanyaboli), spatial/naturalearth/*
 Output: results/fig_study_map.{png,pdf}
 """
 import warnings; warnings.filterwarnings("ignore")
@@ -19,33 +19,39 @@ mpl.rcParams.update({"font.family": FONT, "font.size": 6, "axes.linewidth": 0.5,
                      "xtick.major.size": 2, "ytick.major.size": 2, "xtick.major.width": 0.5, "ytick.major.width": 0.5, "legend.fontsize": 6})
 INK, SLATE, MUTED, FRAME = "#1f2937", "#5f6f80", "#6b7280", "#cfd6dd"
 BLUE, AMBER, RED = "#1f6fa8", "#E69F00", "#C8442F"
-ORIG = "#6f8296"                                                           # original wedge (map legend and panel c)
+ORIG = "#6f8296"                                                           # bars in panel c
 
 m = pd.read_csv("data/master_metadata.csv").drop_duplicates("sample_id")
 keep = pd.read_csv("data/geno_dropout_filtered.csv", nrows=1, index_col=0).columns
 m = m[m.sample_id.isin(keep)].dropna(subset=["latitude", "longitude"]).copy()
 m["lat"], m["lon"] = m.latitude.round(5), m.longitude.round(5)
 m["day"] = pd.to_datetime(m.date_collected.str[:10])
-wedge = gpd.read_file("spatial/sampling_wedge.gpkg", layer="wedgesingleparts").to_crs(4326)
 atsb = gpd.read_file("spatial/kml_atsb.kml"); c38 = atsb[atsb.clust_id == "C38"]
 world = gpd.read_file("spatial/naturalearth/ne_110m_admin_0_countries.shp")
-U = wedge.union_all().buffer(0.0003)                                       # original wedge, 30 m tolerance for GPS error
-m["inside"] = [U.contains(Point(x, y)) for x, y in zip(m.lon, m.lat)]
-H = m.groupby(["lat", "lon"]).agg(n=("sample_id", "size"), inside=("inside", "first")).reset_index()
-H = H.sort_values("n", ascending=False)                                    # large bubbles drawn first so small ones stay visible
-n_out, h_out = int((~m.inside).sum()), int((~H.inside).sum())
-print(f"{FONT}: {len(m)} mosquitoes at {len(H)} houses; expanded area {n_out} mosquitoes, {h_out} houses")
+lake = gpd.read_file("spatial/shapefiles/Africa_waterbody.shp"); lake = lake[lake.NAME_OF_WA == "Kanyaboli"]
+H = m.groupby(["lat", "lon"]).agg(n=("sample_id", "size")).reset_index().sort_values("n", ascending=False)   # large circles drawn first so small ones stay visible
+# sampling wedge: sector from the lake's NE corner (apex) enclosing all sampled houses, four 30-degree quadrants, arcs every km
+from pyproj import Transformer
+from shapely.geometry import Polygon as ShPolygon
+apex = gpd.read_file("spatial/point.gpkg", layer="wedgeorigin").to_crs(32636).geometry.iloc[0]; AX, AY = apex.x, apex.y
+WA0, WA1, WR = 0, 120, 5100.0
+to_ll = Transformer.from_crs(32636, 4326, always_xy=True)
+def sector_ll(r, a0=WA0, a1=WA1, n=90):
+    th = np.radians(np.linspace(a0, a1, n)); xy = [(AX, AY)] + [(AX + r * np.cos(t), AY + r * np.sin(t)) for t in th]
+    return [to_ll.transform(x, y) for x, y in xy]
+wedge_poly = ShPolygon(sector_ll(WR))
+print(f"{FONT}: {len(m)} mosquitoes at {len(H)} houses; median {H.n.median():.0f}, max {H.n.max()}")
 
-X0, X1, Y0, Y1 = 34.1625, 34.2165, 0.0555, 0.1165
+X0, X1, Y0, Y1 = 34.1445, 34.2225, 0.0335, 0.1235
 cmap = LinearSegmentedColormap.from_list("ak", mpl.colormaps["viridis_r"](np.linspace(0.12, 1.0, 256))); norm = mpl.colors.PowerNorm(0.5, vmin=1, vmax=H.n.max())
 area = lambda n: 14 + 4.0 * np.asarray(n, float)                          # marker area (pt^2); increases with the number of mosquitoes
 
-FW, FH = 7.2, 7.5
+FW, FH = 7.2, 8.5
 fig = plt.figure(figsize=(FW, FH), dpi=300)
-outer = fig.add_gridspec(2, 1, height_ratios=[1.85, 4.85], hspace=0.055, left=0.075, right=0.985, top=0.99, bottom=0.055)
+outer = fig.add_gridspec(2, 1, height_ratios=[1.6, 6.0], hspace=0.045, left=0.075, right=0.985, top=0.99, bottom=0.055)
 axs = fig.add_subplot(outer[0])
 gs = outer[1].subgridspec(2, 2, width_ratios=[3.0, 1], height_ratios=[1, 1], wspace=0.34, hspace=0.4)
-ax = fig.add_subplot(gs[:, 0]); axc = fig.add_subplot(gs[0, 1]); axd = fig.add_subplot(gs[1, 1])
+ax = fig.add_subplot(gs[:, 0]); ax.set_anchor("N"); axc = fig.add_subplot(gs[0, 1]); axd = fig.add_subplot(gs[1, 1])
 fig.canvas.draw()
 
 # ============================================================== a: process schematic
@@ -54,13 +60,13 @@ Hh = 100 * H_in / W_in; axs.set_xlim(0, 100); axs.set_ylim(0, Hh); axs.axis("off
 n_card, gap = 5, 3.2; x_start = 0.0; cw = (100 - gap * (n_card - 1)) / n_card
 y0, y1 = 4.4, Hh - 0.4
 titles = ["Wedge\nsampling", "Indoor\ncollection", "DArTseq\ngenotyping", "Kinship\ninference", "Population\nestimates"]
-bodies = [["Fans out from the lake's", "NE shore; 4 quadrants,", "1 team each per day", "Extended from 7 March"],
+bodies = [["Wedge fanning out from the", "lake's NE corner; 4 quadrants,", "1 team each per day"],
           ["Prokopack aspiration;", "4 nearest houses per", "random point; 994 mosquitoes"],
           ["SeqArt Africa, ILRI Nairobi", "114,038 SNPs → 19,930 (QC)", "→ 11,357; 836 mosquitoes"],
           ["Dropout-robust GRM kinship", "IBD-pattern classifier", "Plate + heterozygosity checks"],
           ["4 full-sibling-level pairs", "(2 pass all checks)", "N ≈ 10$^{5}$ adults"]]
 LH = 1.62                                                                  # line height (schematic units)
-body_top = y0 + 1.0 + 4 * LH
+body_top = y0 + 1.0 + 3 * LH
 text_objs = []
 for i in range(n_card):
     x = x_start + i * (cw + gap)
@@ -69,27 +75,24 @@ for i in range(n_card):
     axs.text(x + 2.4, y1 - 2.63, str(i + 1), color="white", fontsize=6.3, fontweight="bold", ha="center", va="center", zorder=4)
     axs.text(x + 4.7, y1 - 2.6, titles[i], fontsize=7, fontweight="bold", color=INK, ha="left", va="center", linespacing=1.0, zorder=4)
     for k, ln in enumerate(bodies[i]):
-        t = axs.text(x + cw / 2, y0 + 0.95 + (3 - k) * LH, ln, fontsize=5.4, color=("#9a6a00" if (i == 0 and k == 3) else INK), fontweight=("bold" if (i == 0 and k == 3) else "normal"), ha="center", va="bottom", zorder=4); text_objs.append((t, x, x + cw))
+        t = axs.text(x + cw / 2, y0 + 0.95 + (2 - k) * LH, ln, fontsize=5.4, color=INK, ha="center", va="bottom", zorder=4); text_objs.append((t, x, x + cw))
     if i < n_card - 1:
         xa = x + cw + 0.45; ya = (y0 + y1) / 2 + 2.2
         axs.add_patch(FancyArrowPatch((xa, ya), (xa + gap - 0.9, ya), arrowstyle="-|>", mutation_scale=8, color=SLATE, linewidth=1.0, zorder=3))
 icon_lo, icon_hi = body_top + 1.2, y1 - 5.8                                # icon box (all icons are centred in it)
 ic_c = (icon_lo + icon_hi) / 2
 
-# --- 1: miniature of the real map: lake at the apex (lower-left), 4 sectors, original wedge, added area on all sides
-cx0 = x_start + cw / 2 - 3.0; cy0 = icon_lo + 1.8
-r = 5.2; ang0, ang1 = 0, 78
-axs.add_patch(Wedge((cx0, cy0), r + 1.5, -28, 122, facecolor="#fbf1dc", edgecolor=AMBER, linestyle=(0, (2.2, 1.5)), linewidth=0.8, zorder=2))
+# --- 1: miniature of the real map: lake at the apex (lower-left), sampling wedge in four quadrants, houses
+cx0 = x_start + cw / 2 - 2.6; cy0 = ic_c - 1.4
+r = 5.6; ang0, ang1 = 0, 120
 axs.add_patch(Wedge((cx0, cy0), r, ang0, ang1, facecolor="#c9d4de", edgecolor=SLATE, linewidth=0.6, zorder=3))
 for a_ in np.linspace(ang0, ang1, 5)[1:-1]:
     axs.plot([cx0, cx0 + r * np.cos(np.radians(a_))], [cy0, cy0 + r * np.sin(np.radians(a_))], color=SLATE, lw=0.4, zorder=3)
 axs.add_patch(Ellipse((cx0 - 1.9, cy0 - 1.2), 4.2, 3.0, angle=35, facecolor="#bcd9ea", edgecolor="#7fb0d0", linewidth=0.6, zorder=4))
 rg = np.random.default_rng(5)
-for _ in range(14):
+for _ in range(20):
     a_ = np.radians(rg.uniform(ang0 + 5, ang1 - 5)); rr = r * np.sqrt(rg.uniform(0.15, 0.95))
     axs.add_patch(Circle((cx0 + rr * np.cos(a_), cy0 + rr * np.sin(a_)), 0.3, facecolor=BLUE, edgecolor="white", linewidth=0.25, zorder=5))
-for a_, rr in [(-18, 4.5), (-12, 5.9), (92, 4.7), (100, 5.5), (108, 4.0), (86, 6.0)]:
-    axs.add_patch(Circle((cx0 + rr * np.cos(np.radians(a_)), cy0 + rr * np.sin(np.radians(a_))), 0.3, facecolor=AMBER, edgecolor="white", linewidth=0.25, zorder=5))
 # --- 2: house with mosquitoes
 hx = x_start + (cw + gap) + cw / 2; hy = ic_c - 3.4
 axs.add_patch(Rectangle((hx - 3.1, hy), 6.2, 3.6, facecolor="#e6ebf0", edgecolor=SLATE, linewidth=0.6, zorder=3))
@@ -135,37 +138,36 @@ for t, xl, xr in text_objs:
 
 # ============================================================== b: map
 ax.set_facecolor("#f7f8f6")
-wedge.plot(ax=ax, facecolor="#d6dee6", edgecolor="#75869a", linewidth=0.7, zorder=1)
+ax.add_patch(plt.Polygon(wedge_poly.exterior.coords[:], closed=True, facecolor="#d6dee6", edgecolor="#75869a", linewidth=0.7, zorder=1))
+for a_ in np.linspace(WA0, WA1, 5)[1:-1]:
+    ax.plot(*zip(*[to_ll.transform(AX, AY), to_ll.transform(AX + WR * np.cos(np.radians(a_)), AY + WR * np.sin(np.radians(a_)))]), color="#75869a", lw=0.6, zorder=1)
+for rk in (1000, 2000, 3000, 4000):
+    ax.plot(*zip(*sector_ll(rk)[1:]), color="#a9b6c3", lw=0.5, zorder=1)
+lake.plot(ax=ax, facecolor="#bcd9ea", edgecolor="#6fa3c7", linewidth=0.7, zorder=2)
 c38.plot(ax=ax, facecolor="none", edgecolor="#222222", linewidth=0.9, linestyle=(0, (3, 1.6)), zorder=2)
 ax.text(34.1905, 0.0638, "ATSB cluster C38", fontsize=5.3, color="#222222", ha="left", va="center", style="italic", zorder=3)
-ring = H[~H.inside]
-ax.scatter(ring.lon, ring.lat, s=(np.sqrt(area(ring.n)) + 2.4) ** 2, c=AMBER, edgecolor="none", zorder=3)          # amber ring: slightly larger disc drawn underneath
 ax.scatter(H.lon, H.lat, s=area(H.n), c=H.n, cmap=cmap, norm=norm, edgecolor="#1f2937", linewidth=0.35, alpha=0.95, zorder=4)
 for r in H[H.n >= 15].itertuples():
     ax.text(r.lon, r.lat, str(r.n), ha="center", va="center", fontsize=5.0, fontweight="bold", zorder=5, color="white")
 ax.set_xlim(X0, X1); ax.set_ylim(Y0, Y1); ax.set_aspect(1 / np.cos(np.radians(0.09)), adjustable="box")
-ax.set_xticks([34.17, 34.18, 34.19, 34.20, 34.21]); ax.set_yticks([0.07, 0.08, 0.09, 0.10, 0.11])
+ax.set_xticks([34.15, 34.16, 34.17, 34.18, 34.19, 34.20, 34.21, 34.22]); ax.set_yticks([0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10, 0.11, 0.12])
 ax.set_xticklabels([f"{v:.2f}°E" for v in ax.get_xticks()], color="#4b5563"); ax.set_yticklabels([f"{v:.2f}°N" for v in ax.get_yticks()], color="#4b5563")
 ax.tick_params(length=2, width=0.5, color=FRAME); ax.grid(color="#e3e7ea", linewidth=0.4, zorder=0)
 for s_ in ax.spines.values(): s_.set_color(FRAME)
-# the wedge apex is the NE corner of the lake, which lies to the south-west (outside the frame)
-ax.annotate("Lake Kanyaboli lies\nSW of the wedge apex", xy=(34.1749, 0.0667), xytext=(34.1633, 0.0712), fontsize=5.2, color="#4a7fa3", ha="left", va="center", style="italic",
-            arrowprops=dict(arrowstyle="-|>", color="#4a7fa3", lw=0.7, mutation_scale=6, shrinkA=0, shrinkB=1), zorder=6, linespacing=0.95)
+lc = lake.geometry.iloc[0].representative_point()
+ax.text(34.1628, 0.052, "Lake\nKanyaboli", fontsize=6.5, color="#2f6690", ha="center", va="center", style="italic", fontweight="bold", zorder=3, linespacing=1.0)
 km = 1 / 111.32
-xs_, ys_ = X0 + 0.0035, Y0 + 0.0035
+xs_, ys_ = X1 - 0.0035 - 2 * km, Y0 + 0.0125
 for i, col in enumerate([INK, "white"]): ax.add_patch(Rectangle((xs_ + i * km, ys_), km, 0.0006, facecolor=col, edgecolor=INK, linewidth=0.5, zorder=6))
 for i, t in enumerate(["0", "1", "2 km"]): ax.text(xs_ + i * km, ys_ + 0.0010, t, fontsize=5.5, ha="center", color=INK, zorder=6)
-ax.annotate("", xy=(0.455, 0.108), xytext=(0.455, 0.045), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.8, mutation_scale=7), zorder=6)
-ax.text(0.485, 0.075, "N", transform=ax.transAxes, ha="center", va="top", fontsize=6.5, fontweight="bold", color=INK)
+ax.annotate("", xy=(0.585, 0.215), xytext=(0.585, 0.15), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.8, mutation_scale=7), zorder=6)
+ax.text(0.61, 0.165, "N", transform=ax.transAxes, ha="center", va="top", fontsize=6.5, fontweight="bold", color=INK)
 sizes = [1, 5, 10, 20, 40]
 sh = [Line2D([], [], marker="o", ls="", markersize=np.sqrt(area(v)), markerfacecolor=cmap(norm(v)), markeredgecolor="#1f2937", markeredgewidth=0.35, label=str(v)) for v in sizes]
 lg = ax.legend(handles=sh, title="Mosquitoes per house", loc="lower right", frameon=True, fancybox=False, framealpha=0.97, edgecolor="#dde2e7", fontsize=5.8, title_fontsize=5.8,
                ncol=5, columnspacing=1.3, handletextpad=0.35, borderpad=0.7, labelspacing=0.2, bbox_to_anchor=(0.995, 0.012)); lg._legend_box.align = "left"; ax.add_artist(lg)
-key = [Line2D([], [], marker="o", ls="", markersize=5.5, markerfacecolor="#eceff2", markeredgecolor="#1f2937", markeredgewidth=0.35, label=f"Original wedge: {int(m.inside.sum())} mosquitoes, {len(H) - h_out} houses"),
-       Line2D([], [], marker="o", ls="", markersize=5.5, markerfacecolor="#eceff2", markeredgecolor=AMBER, markeredgewidth=1.4, label=f"Added from 7 March: {n_out} mosquitoes, {h_out} houses")]
-ax.legend(handles=key, loc="upper left", frameon=False, fontsize=5.8, handletextpad=0.3, labelspacing=0.45, bbox_to_anchor=(0.0, 0.905), borderaxespad=0.4)
 ax.text(0.015, 0.975, f"{len(m)} genotyped mosquitoes from {len(H)} houses", transform=ax.transAxes, fontsize=7, fontweight="bold", color=INK, va="top")
-ax.text(0.015, 0.937, "Numbers inside circles: houses with 15 or more mosquitoes", transform=ax.transAxes, fontsize=5.4, color=MUTED, va="top")
+ax.text(0.015, 0.945, "Numbers: houses with 15 or more mosquitoes. Rings: 1 km", transform=ax.transAxes, fontsize=5.4, color=MUTED, va="top")
 axk = ax.inset_axes([0.78, 0.805, 0.21, 0.185]); axk.set_facecolor("#e4eef6")
 world.plot(ax=axk, facecolor="#e9edf0", edgecolor="#cdd3d9", linewidth=0.3); world[world.ADMIN == "Kenya"].plot(ax=axk, facecolor="#c9d3dc", edgecolor="#7a8a99", linewidth=0.5)
 axk.scatter([34.19], [0.088], marker="o", s=14, color=RED, edgecolor="white", linewidth=0.4, zorder=5)
@@ -174,17 +176,14 @@ for s_ in axk.spines.values(): s_.set_color(FRAME); s_.set_linewidth(0.5)
 axk.text(0.96, 0.05, "Kenya", transform=axk.transAxes, fontsize=5.5, color=INK, va="bottom", ha="right", fontweight="bold")
 
 # ============================================================== c: mosquitoes per collection date
-t = m.groupby(["day", "inside"]).size().unstack(fill_value=0).reindex(columns=[True, False], fill_value=0)
+t = m.groupby("day").size()
 xs = mdates.date2num(t.index)
-axc.bar(xs, t[True], color=ORIG, width=0.8, label="Original wedge"); axc.bar(xs, t[False], bottom=t[True], color=AMBER, width=0.8, label="Added area")
-for xv, tot in zip(xs, t.sum(1)): axc.text(xv, tot + 2, str(tot), ha="center", va="bottom", fontsize=4.8, color=INK)
-x6 = mdates.date2num(pd.Timestamp("2025-03-06")) + 0.5
-axc.plot([x6, x6], [0, 176], color=AMBER, lw=0.7, linestyle=(0, (3, 2)), zorder=0)
-axc.text(x6 + 0.45, 183, "area added\nfrom 7 March", fontsize=5.0, color="#9a6a00", ha="left", va="top", linespacing=1.1)
-axc.set_ylim(0, 186); axc.xaxis_date(); axc.set_xticks(xs); show = {"25 Feb": "25\nFeb", "27 Feb": "27", "4 Mar": "4\nMar", "6 Mar": "6", "12 Mar": "12"}
+axc.bar(xs, t.values, color=ORIG, width=0.8)
+for xv, tot in zip(xs, t.values): axc.text(xv, tot + 2, str(tot), ha="center", va="bottom", fontsize=4.8, color=INK)
+axc.set_ylim(0, 160); axc.xaxis_date(); axc.set_xticks(xs); show = {"25 Feb": "25\nFeb", "27 Feb": "27", "4 Mar": "4\nMar", "6 Mar": "6", "12 Mar": "12"}
 axc.set_xticklabels([show.get(x_.strftime("%-d %b"), "") for x_ in t.index], fontsize=5.2, linespacing=1.0)
 axc.set_ylabel("Genotyped mosquitoes"); axc.set_xlabel("Collection date (2025)", labelpad=2)
-axc.legend(frameon=False, fontsize=5.6, loc="upper left", handlelength=1, borderaxespad=0, labelspacing=0.3); axc.spines[["top", "right"]].set_visible(False)
+axc.spines[["top", "right"]].set_visible(False)
 
 # ============================================================== d: share of mosquitoes by house size
 names = ["1", "2–4", "5–9", "10–19", "20+"]
@@ -206,4 +205,4 @@ ps = axs.get_position()
 def letter(x, y, s_): fig.text(x, y, s_, fontsize=9, fontweight="bold", ha="left", va="top")
 letter(0.008, ps.y1 + 0.003, "a"); letter(0.008, pb.y1 + 0.004, "b")
 letter(pc.x0 - 0.085, pb.y1 + 0.004, "c"); letter(pc.x0 - 0.085, pb.y0 + 0.03 + hd + 0.04, "d")
-fig.savefig("results/fig_study_map.png", dpi=300); fig.savefig("results/fig_study_map.pdf")
+fig.savefig("results/fig_study_map.png", dpi=300, bbox_inches="tight", pad_inches=0.06); fig.savefig("results/fig_study_map.pdf", bbox_inches="tight", pad_inches=0.06)
