@@ -1,7 +1,7 @@
 """Figure 1: AnoKin study design and sampling. (a) process schematic, (b) map of houses (area and colour increase with the number of genotyped
 mosquitoes; sampling wedge from the lake's NE corner), (c) mosquitoes per collection date, (d) share of mosquitoes by house size.
 Run from the project root:  pixi run python scripts/fig_study_map.py
-Inputs: data/master_metadata.csv, data/geno_dropout_filtered.csv (sample list), spatial/point.gpkg (wedge apex), spatial/kml_atsb.kml, spatial/shapefiles/Africa_waterbody.shp (Lake Kanyaboli), spatial/naturalearth/*
+Inputs (Kenya outline: spatial/shapefiles/ken_adm3.shp, dissolved): data/master_metadata.csv, data/geno_dropout_filtered.csv (sample list), spatial/point.gpkg (wedge apex), spatial/kml_atsb.kml, spatial/shapefiles/Africa_waterbody.shp (Lake Kanyaboli), spatial/naturalearth/*
 Output: results/fig_study_map.{png,pdf}
 """
 import warnings; warnings.filterwarnings("ignore")
@@ -29,6 +29,7 @@ m["day"] = pd.to_datetime(m.date_collected.str[:10])
 atsb = gpd.read_file("spatial/kml_atsb.kml"); c38 = atsb[atsb.clust_id == "C38"]
 world = gpd.read_file("spatial/naturalearth/ne_110m_admin_0_countries.shp")
 lake = gpd.read_file("spatial/shapefiles/Africa_waterbody.shp"); lake = lake[lake.NAME_OF_WA == "Kanyaboli"]
+ken_hi = gpd.read_file("spatial/shapefiles/ken_adm3.shp").dissolve(); ken_hi["geometry"] = ken_hi.geometry.simplify(0.002)   # detailed national outline, ~49k vertices before simplification
 H = m.groupby(["lat", "lon"]).agg(n=("sample_id", "size")).reset_index().sort_values("n", ascending=False)   # large circles drawn first so small ones stay visible
 # sampling wedge: sector from the lake's NE corner (apex) enclosing all sampled houses, four 30-degree quadrants, arcs every km
 from pyproj import Transformer
@@ -169,7 +170,7 @@ lg = ax.legend(handles=sh, title="Mosquitoes per house", loc="lower right", fram
 ax.text(0.015, 0.975, f"{len(m)} genotyped mosquitoes from {len(H)} houses", transform=ax.transAxes, fontsize=7, fontweight="bold", color=INK, va="top")
 ax.text(0.015, 0.945, "Numbers: houses with 15 or more mosquitoes. Rings: 1 km", transform=ax.transAxes, fontsize=5.4, color=MUTED, va="top")
 axk = ax.inset_axes([0.78, 0.805, 0.21, 0.185]); axk.set_facecolor("#e4eef6")
-world.plot(ax=axk, facecolor="#e9edf0", edgecolor="#cdd3d9", linewidth=0.3); world[world.ADMIN == "Kenya"].plot(ax=axk, facecolor="#c9d3dc", edgecolor="#7a8a99", linewidth=0.5)
+world[world.ADMIN != "Kenya"].plot(ax=axk, facecolor="#e9edf0", edgecolor="#cdd3d9", linewidth=0.3); ken_hi.plot(ax=axk, facecolor="#c9d3dc", edgecolor="#6f8091", linewidth=0.45)
 axk.scatter([34.19], [0.088], marker="o", s=14, color=RED, edgecolor="white", linewidth=0.4, zorder=5)
 axk.set_xlim(33.0, 43.0); axk.set_ylim(-5.4, 5.8); axk.set_aspect("equal"); axk.set_xticks([]); axk.set_yticks([])
 for s_ in axk.spines.values(): s_.set_color(FRAME); s_.set_linewidth(0.5)
@@ -205,4 +206,4 @@ ps = axs.get_position()
 def letter(x, y, s_): fig.text(x, y, s_, fontsize=9, fontweight="bold", ha="left", va="top")
 letter(0.008, ps.y1 + 0.003, "a"); letter(0.008, pb.y1 + 0.004, "b")
 letter(pc.x0 - 0.085, pb.y1 + 0.004, "c"); letter(pc.x0 - 0.085, pb.y0 + 0.03 + hd + 0.04, "d")
-fig.savefig("results/fig_study_map.png", dpi=300, bbox_inches="tight", pad_inches=0.06); fig.savefig("results/fig_study_map.pdf", bbox_inches="tight", pad_inches=0.06)
+fig.savefig("results/fig_study_map.png", dpi=600, bbox_inches="tight", pad_inches=0.06); fig.savefig("results/fig_study_map.pdf", bbox_inches="tight", pad_inches=0.06)
