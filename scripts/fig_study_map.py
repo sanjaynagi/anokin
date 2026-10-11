@@ -1,7 +1,7 @@
 """Figure 1: AnoKin study design and sampling. (a) process schematic, (b) map of houses (area and colour increase with the number of genotyped
 mosquitoes; sampling wedge from the lake's NE corner), (c) mosquitoes per collection date, (d) share of mosquitoes by house size.
 Run from the project root:  pixi run python scripts/fig_study_map.py
-Inputs (Kenya outline: spatial/shapefiles/ken_adm3.shp, dissolved): data/master_metadata.csv, data/geno_dropout_filtered.csv (sample list), spatial/point.gpkg (wedge apex), spatial/kml_atsb.kml, spatial/shapefiles/Africa_waterbody.shp (Lake Kanyaboli), spatial/naturalearth/*
+Inputs (Kenya outline: spatial/shapefiles/ken_adm3.shp, dissolved): data/master_metadata.csv, data/geno_dropout_filtered.csv (sample list), spatial/point.gpkg (wedge apex), spatial/kml_atsb.kml, spatial/osm_lake_kanyaboli.geojson (Lake Kanyaboli, (c) OpenStreetMap contributors, ODbL), spatial/naturalearth/*
 Output: results/fig_study_map.{png,pdf}
 """
 import warnings; warnings.filterwarnings("ignore")
@@ -28,7 +28,7 @@ m["lat"], m["lon"] = m.latitude.round(5), m.longitude.round(5)
 m["day"] = pd.to_datetime(m.date_collected.str[:10])
 atsb = gpd.read_file("spatial/kml_atsb.kml"); c38 = atsb[atsb.clust_id == "C38"]
 world = gpd.read_file("spatial/naturalearth/ne_110m_admin_0_countries.shp")
-lake = gpd.read_file("spatial/shapefiles/Africa_waterbody.shp"); lake = lake[lake.NAME_OF_WA == "Kanyaboli"]
+lake = gpd.read_file("spatial/osm_lake_kanyaboli.geojson")                 # Lake Kanyaboli, OpenStreetMap contributors (ODbL)
 ken_hi = gpd.read_file("spatial/shapefiles/ken_adm3.shp").dissolve(); ken_hi["geometry"] = ken_hi.geometry.simplify(0.002)   # detailed national outline, ~49k vertices before simplification
 H = m.groupby(["lat", "lon"]).agg(n=("sample_id", "size")).reset_index().sort_values("n", ascending=False)   # large circles drawn first so small ones stay visible
 # sampling wedge: sector from the lake's NE corner (apex) enclosing all sampled houses, four 30-degree quadrants, arcs every km
@@ -43,11 +43,11 @@ def sector_ll(r, a0=WA0, a1=WA1, n=90):
 wedge_poly = ShPolygon(sector_ll(WR))
 print(f"{FONT}: {len(m)} mosquitoes at {len(H)} houses; median {H.n.median():.0f}, max {H.n.max()}")
 
-X0, X1, Y0, Y1 = 34.1445, 34.2225, 0.0335, 0.1235
+X0, X1, Y0, Y1 = 34.1445, 34.2225, 0.0265, 0.1235
 cmap = LinearSegmentedColormap.from_list("ak", mpl.colormaps["viridis_r"](np.linspace(0.12, 1.0, 256))); norm = mpl.colors.PowerNorm(0.5, vmin=1, vmax=H.n.max())
 area = lambda n: 14 + 4.0 * np.asarray(n, float)                          # marker area (pt^2); increases with the number of mosquitoes
 
-FW, FH = 7.2, 8.5
+FW, FH = 7.2, 8.9
 fig = plt.figure(figsize=(FW, FH), dpi=300)
 outer = fig.add_gridspec(2, 1, height_ratios=[1.6, 6.0], hspace=0.045, left=0.075, right=0.985, top=0.99, bottom=0.055)
 axs = fig.add_subplot(outer[0])
