@@ -155,8 +155,6 @@ for rk in (1000, 2000, 3000, 4000):
 c38.plot(ax=ax, facecolor="none", edgecolor="#FFD43B", linewidth=1.0, linestyle=(0, (3, 1.6)), zorder=2, path_effects=HALO)
 ax.text(34.1905, 0.0638, "ATSB cluster C38", fontsize=5.3, color="#FFD43B", ha="left", va="center", style="italic", zorder=3, path_effects=[pe.withStroke(linewidth=1.4, foreground="#111827", alpha=0.8)])
 ax.scatter(H.lon, H.lat, s=area(H.n), c=H.n, cmap=cmap, norm=norm, edgecolor="white", linewidth=0.45, alpha=0.95, zorder=4)
-for r in H[H.n >= 15].itertuples():
-    ax.text(r.lon, r.lat, str(r.n), ha="center", va="center", fontsize=5.0, fontweight="bold", zorder=5, color="white")
 ax.set_xlim(X0, X1); ax.set_ylim(Y0, Y1); ax.set_aspect(1 / np.cos(np.radians(0.09)), adjustable="box")
 ax.set_xticks([34.15, 34.16, 34.17, 34.18, 34.19, 34.20, 34.21, 34.22]); ax.set_yticks([0.06, 0.07, 0.08, 0.09, 0.10, 0.11, 0.12])
 ax.set_xticklabels([f"{v:.2f}°E" for v in ax.get_xticks()], color="#4b5563"); ax.set_yticklabels([f"{v:.2f}°N" for v in ax.get_yticks()], color="#4b5563")
@@ -168,14 +166,12 @@ xs_, ys_ = X0 + 0.0045, Y0 + 0.0045
 for i, col in enumerate([INK, "white"]): ax.add_patch(Rectangle((xs_ + i * km, ys_), km, 0.0006, facecolor=col, edgecolor=INK, linewidth=0.5, zorder=6))
 ax.add_patch(Rectangle((xs_ - 0.0022, ys_ - 0.0009), 2 * km + 0.0044, 0.0033, facecolor="white", alpha=0.85, edgecolor="none", zorder=5.5))
 for i, t in enumerate(["0", "1", "2 km"]): ax.text(xs_ + i * km, ys_ + 0.0010, t, fontsize=5.5, ha="center", color=INK, zorder=6)
-ax.annotate("", xy=(0.385, 0.16), xytext=(0.385, 0.095), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-|>", color="white", lw=0.9, mutation_scale=7, path_effects=HALO), zorder=6)
-ax.text(0.41, 0.11, "N", transform=ax.transAxes, ha="center", va="top", fontsize=6.5, fontweight="bold", color="white", path_effects=HALO)
 sizes = [1, 5, 10, 20, 40]
 sh = [Line2D([], [], marker="o", ls="", markersize=np.sqrt(area(v)), markerfacecolor=cmap(norm(v)), markeredgecolor="#1f2937", markeredgewidth=0.35, label=str(v)) for v in sizes]
 lg = ax.legend(handles=sh, title="Mosquitoes per house", loc="lower right", frameon=True, fancybox=False, framealpha=0.97, edgecolor="#dde2e7", fontsize=5.8, title_fontsize=5.8,
                ncol=5, columnspacing=1.3, handletextpad=0.35, borderpad=0.7, labelspacing=0.2, bbox_to_anchor=(0.995, 0.012)); lg._legend_box.align = "left"; ax.add_artist(lg)
 ax.text(0.015, 0.975, f"{len(m)} genotyped mosquitoes from {len(H)} houses", transform=ax.transAxes, fontsize=7, fontweight="bold", color=INK, va="top", bbox=dict(boxstyle="square,pad=0.35", facecolor="white", alpha=0.88, edgecolor="none"), zorder=7)
-ax.text(0.015, 0.918, "Numbers: houses with 15 or more mosquitoes. Rings: 1 km", transform=ax.transAxes, fontsize=5.4, color=INK, va="top", bbox=dict(boxstyle="square,pad=0.3", facecolor="white", alpha=0.88, edgecolor="none"), zorder=7)
+ax.text(0.015, 0.918, "Wedge rings: 1 km", transform=ax.transAxes, fontsize=5.4, color=INK, va="top", bbox=dict(boxstyle="square,pad=0.3", facecolor="white", alpha=0.88, edgecolor="none"), zorder=7)
 ax.text(0.008, 0.010, "Imagery: Esri, Maxar, Earthstar Geographics", transform=ax.transAxes, fontsize=4.4, color="white", va="bottom", path_effects=[pe.withStroke(linewidth=1.2, foreground="#111827", alpha=0.8)], zorder=7)
 axk = ax.inset_axes([0.78, 0.805, 0.21, 0.185]); axk.set_facecolor("#e4eef6")
 world[world.ADMIN != "Kenya"].plot(ax=axk, facecolor="#e9edf0", edgecolor="#cdd3d9", linewidth=0.3); ken_hi.plot(ax=axk, facecolor="#c9d3dc", edgecolor="#6f8091", linewidth=0.45)
