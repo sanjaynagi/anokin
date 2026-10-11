@@ -1,7 +1,7 @@
 """Figure 1: AnoKin study design and sampling. (a) process schematic, (b) map of houses (area and colour increase with the number of genotyped
 mosquitoes; sampling wedge from the lake's NE corner), (c) mosquitoes per collection date, (d) share of mosquitoes by house size.
 Run from the project root:  pixi run python scripts/fig_study_map.py
-Inputs (Kenya outline: spatial/shapefiles/ken_adm3.shp, dissolved): data/master_metadata.csv, data/geno_dropout_filtered.csv (sample list), spatial/point.gpkg (wedge apex), spatial/kml_atsb.kml, spatial/osm_lake_kanyaboli.geojson (Lake Kanyaboli, (c) OpenStreetMap contributors, ODbL), spatial/naturalearth/*
+Inputs (Kenya outline: spatial/shapefiles/ken_adm3.shp, dissolved): data/master_metadata.csv, data/geno_dropout_filtered.csv (sample list), spatial/point.gpkg (wedge apex), spatial/kml_atsb.kml, spatial/satellite_kanyaboli.{png,json} (Esri World Imagery; scripts/fetch_satellite.py), spatial/naturalearth/*
 Output: results/fig_study_map.{png,pdf}
 """
 import warnings; warnings.filterwarnings("ignore")
@@ -12,6 +12,9 @@ from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.lines import Line2D
 from matplotlib.patches import FancyBboxPatch, Wedge, Ellipse, Circle, Rectangle, Polygon, FancyArrowPatch
 from shapely.geometry import Point
+import matplotlib.patheffects as pe, json
+from PIL import Image
+Image.MAX_IMAGE_PIXELS = None
 
 FONT = next((f for f in ["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"] if any(f == x.name for x in font_manager.fontManager.ttflist)), "DejaVu Sans")
 # one type scale (pt): panel letters 9 bold; titles 7 bold; body, axis labels and legends 6; ticks 5.5
@@ -28,7 +31,6 @@ m["lat"], m["lon"] = m.latitude.round(5), m.longitude.round(5)
 m["day"] = pd.to_datetime(m.date_collected.str[:10])
 atsb = gpd.read_file("spatial/kml_atsb.kml"); c38 = atsb[atsb.clust_id == "C38"]
 world = gpd.read_file("spatial/naturalearth/ne_110m_admin_0_countries.shp")
-lake = gpd.read_file("spatial/osm_lake_kanyaboli.geojson")                 # Lake Kanyaboli, OpenStreetMap contributors (ODbL)
 ken_hi = gpd.read_file("spatial/shapefiles/ken_adm3.shp").dissolve(); ken_hi["geometry"] = ken_hi.geometry.simplify(0.002)   # detailed national outline, ~49k vertices before simplification
 H = m.groupby(["lat", "lon"]).agg(n=("sample_id", "size")).reset_index().sort_values("n", ascending=False)   # large circles drawn first so small ones stay visible
 # sampling wedge: sector from the lake's NE corner (apex) enclosing all sampled houses, four 30-degree quadrants, arcs every km
@@ -43,11 +45,11 @@ def sector_ll(r, a0=WA0, a1=WA1, n=90):
 wedge_poly = ShPolygon(sector_ll(WR))
 print(f"{FONT}: {len(m)} mosquitoes at {len(H)} houses; median {H.n.median():.0f}, max {H.n.max()}")
 
-X0, X1, Y0, Y1 = 34.1445, 34.2225, 0.0265, 0.1235
+X0, X1, Y0, Y1 = 34.1445, 34.2225, 0.0505, 0.1235
 cmap = LinearSegmentedColormap.from_list("ak", mpl.colormaps["viridis_r"](np.linspace(0.12, 1.0, 256))); norm = mpl.colors.PowerNorm(0.5, vmin=1, vmax=H.n.max())
 area = lambda n: 14 + 4.0 * np.asarray(n, float)                          # marker area (pt^2); increases with the number of mosquitoes
 
-FW, FH = 7.2, 8.9
+FW, FH = 7.2, 7.6
 fig = plt.figure(figsize=(FW, FH), dpi=300)
 outer = fig.add_gridspec(2, 1, height_ratios=[1.6, 6.0], hspace=0.045, left=0.075, right=0.985, top=0.99, bottom=0.055)
 axs = fig.add_subplot(outer[0])
@@ -138,37 +140,43 @@ for t, xl, xr in text_objs:
     if xa_ < xl + 0.6 or xb_ > xr - 0.6: print("OVERFLOW:", t.get_text(), round(xa_ - xl, 2), round(xr - xb_, 2))
 
 # ============================================================== b: map
-ax.set_facecolor("#f7f8f6")
-ax.add_patch(plt.Polygon(wedge_poly.exterior.coords[:], closed=True, facecolor="#d6dee6", edgecolor="#75869a", linewidth=0.7, zorder=1))
+sat = json.load(open("spatial/satellite_kanyaboli.json")); im = Image.open("spatial/satellite_kanyaboli.png")
+fx = lambda lon: (lon - sat["west"]) / (sat["east"] - sat["west"]) * im.width; fy = lambda lat: (sat["north"] - lat) / (sat["north"] - sat["south"]) * im.height
+im = im.crop((int(fx(X0)), int(fy(Y1)), int(fx(X1)) + 1, int(fy(Y0)) + 1)); im = im.resize((3400, round(3400 * im.height / im.width)), Image.LANCZOS)
+ax.imshow(np.asarray(im), extent=(X0, X1, Y0, Y1), origin="upper", interpolation="lanczos", zorder=0)
+ax.add_patch(plt.Rectangle((X0, Y0), X1 - X0, Y1 - Y0, facecolor="white", alpha=0.18, edgecolor="none", zorder=0.5))     # light veil so markers read against the imagery
+HALO = [pe.withStroke(linewidth=1.6, foreground="#111827", alpha=0.55)]
+ax.add_patch(plt.Polygon(wedge_poly.exterior.coords[:], closed=True, facecolor="white", alpha=0.14, edgecolor="none", zorder=1))
+ax.add_patch(plt.Polygon(wedge_poly.exterior.coords[:], closed=True, facecolor="none", edgecolor="white", linewidth=1.0, zorder=1, path_effects=HALO))
 for a_ in np.linspace(WA0, WA1, 5)[1:-1]:
-    ax.plot(*zip(*[to_ll.transform(AX, AY), to_ll.transform(AX + WR * np.cos(np.radians(a_)), AY + WR * np.sin(np.radians(a_)))]), color="#75869a", lw=0.6, zorder=1)
+    ax.plot(*zip(*[to_ll.transform(AX, AY), to_ll.transform(AX + WR * np.cos(np.radians(a_)), AY + WR * np.sin(np.radians(a_)))]), color="white", lw=0.8, zorder=1, path_effects=HALO)
 for rk in (1000, 2000, 3000, 4000):
-    ax.plot(*zip(*sector_ll(rk)[1:]), color="#a9b6c3", lw=0.5, zorder=1)
-lake.plot(ax=ax, facecolor="#bcd9ea", edgecolor="#6fa3c7", linewidth=0.7, zorder=2)
-c38.plot(ax=ax, facecolor="none", edgecolor="#222222", linewidth=0.9, linestyle=(0, (3, 1.6)), zorder=2)
-ax.text(34.1905, 0.0638, "ATSB cluster C38", fontsize=5.3, color="#222222", ha="left", va="center", style="italic", zorder=3)
-ax.scatter(H.lon, H.lat, s=area(H.n), c=H.n, cmap=cmap, norm=norm, edgecolor="#1f2937", linewidth=0.35, alpha=0.95, zorder=4)
+    ax.plot(*zip(*sector_ll(rk)[1:]), color="white", lw=0.6, ls=(0, (4, 2)), zorder=1, path_effects=HALO)
+c38.plot(ax=ax, facecolor="none", edgecolor="#FFD43B", linewidth=1.0, linestyle=(0, (3, 1.6)), zorder=2, path_effects=HALO)
+ax.text(34.1905, 0.0638, "ATSB cluster C38", fontsize=5.3, color="#FFD43B", ha="left", va="center", style="italic", zorder=3, path_effects=[pe.withStroke(linewidth=1.4, foreground="#111827", alpha=0.8)])
+ax.scatter(H.lon, H.lat, s=area(H.n), c=H.n, cmap=cmap, norm=norm, edgecolor="white", linewidth=0.45, alpha=0.95, zorder=4)
 for r in H[H.n >= 15].itertuples():
     ax.text(r.lon, r.lat, str(r.n), ha="center", va="center", fontsize=5.0, fontweight="bold", zorder=5, color="white")
 ax.set_xlim(X0, X1); ax.set_ylim(Y0, Y1); ax.set_aspect(1 / np.cos(np.radians(0.09)), adjustable="box")
-ax.set_xticks([34.15, 34.16, 34.17, 34.18, 34.19, 34.20, 34.21, 34.22]); ax.set_yticks([0.04, 0.05, 0.06, 0.07, 0.08, 0.09, 0.10, 0.11, 0.12])
+ax.set_xticks([34.15, 34.16, 34.17, 34.18, 34.19, 34.20, 34.21, 34.22]); ax.set_yticks([0.06, 0.07, 0.08, 0.09, 0.10, 0.11, 0.12])
 ax.set_xticklabels([f"{v:.2f}°E" for v in ax.get_xticks()], color="#4b5563"); ax.set_yticklabels([f"{v:.2f}°N" for v in ax.get_yticks()], color="#4b5563")
-ax.tick_params(length=2, width=0.5, color=FRAME); ax.grid(color="#e3e7ea", linewidth=0.4, zorder=0)
+ax.tick_params(length=2, width=0.5, color=FRAME)
 for s_ in ax.spines.values(): s_.set_color(FRAME)
-lc = lake.geometry.iloc[0].representative_point()
-ax.text(34.1628, 0.052, "Lake\nKanyaboli", fontsize=6.5, color="#2f6690", ha="center", va="center", style="italic", fontweight="bold", zorder=3, linespacing=1.0)
+ax.text(34.1575, 0.0625, "Lake\nKanyaboli", fontsize=6.5, color="white", ha="center", va="center", style="italic", fontweight="bold", zorder=3, linespacing=1.0)
 km = 1 / 111.32
-xs_, ys_ = X1 - 0.0035 - 2 * km, Y0 + 0.0125
+xs_, ys_ = X0 + 0.0045, Y0 + 0.0045
 for i, col in enumerate([INK, "white"]): ax.add_patch(Rectangle((xs_ + i * km, ys_), km, 0.0006, facecolor=col, edgecolor=INK, linewidth=0.5, zorder=6))
+ax.add_patch(Rectangle((xs_ - 0.0022, ys_ - 0.0009), 2 * km + 0.0044, 0.0033, facecolor="white", alpha=0.85, edgecolor="none", zorder=5.5))
 for i, t in enumerate(["0", "1", "2 km"]): ax.text(xs_ + i * km, ys_ + 0.0010, t, fontsize=5.5, ha="center", color=INK, zorder=6)
-ax.annotate("", xy=(0.585, 0.215), xytext=(0.585, 0.15), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.8, mutation_scale=7), zorder=6)
-ax.text(0.61, 0.165, "N", transform=ax.transAxes, ha="center", va="top", fontsize=6.5, fontweight="bold", color=INK)
+ax.annotate("", xy=(0.385, 0.16), xytext=(0.385, 0.095), xycoords="axes fraction", textcoords="axes fraction", arrowprops=dict(arrowstyle="-|>", color="white", lw=0.9, mutation_scale=7, path_effects=HALO), zorder=6)
+ax.text(0.41, 0.11, "N", transform=ax.transAxes, ha="center", va="top", fontsize=6.5, fontweight="bold", color="white", path_effects=HALO)
 sizes = [1, 5, 10, 20, 40]
 sh = [Line2D([], [], marker="o", ls="", markersize=np.sqrt(area(v)), markerfacecolor=cmap(norm(v)), markeredgecolor="#1f2937", markeredgewidth=0.35, label=str(v)) for v in sizes]
 lg = ax.legend(handles=sh, title="Mosquitoes per house", loc="lower right", frameon=True, fancybox=False, framealpha=0.97, edgecolor="#dde2e7", fontsize=5.8, title_fontsize=5.8,
                ncol=5, columnspacing=1.3, handletextpad=0.35, borderpad=0.7, labelspacing=0.2, bbox_to_anchor=(0.995, 0.012)); lg._legend_box.align = "left"; ax.add_artist(lg)
-ax.text(0.015, 0.975, f"{len(m)} genotyped mosquitoes from {len(H)} houses", transform=ax.transAxes, fontsize=7, fontweight="bold", color=INK, va="top")
-ax.text(0.015, 0.945, "Numbers: houses with 15 or more mosquitoes. Rings: 1 km", transform=ax.transAxes, fontsize=5.4, color=MUTED, va="top")
+ax.text(0.015, 0.975, f"{len(m)} genotyped mosquitoes from {len(H)} houses", transform=ax.transAxes, fontsize=7, fontweight="bold", color=INK, va="top", bbox=dict(boxstyle="square,pad=0.35", facecolor="white", alpha=0.88, edgecolor="none"), zorder=7)
+ax.text(0.015, 0.918, "Numbers: houses with 15 or more mosquitoes. Rings: 1 km", transform=ax.transAxes, fontsize=5.4, color=INK, va="top", bbox=dict(boxstyle="square,pad=0.3", facecolor="white", alpha=0.88, edgecolor="none"), zorder=7)
+ax.text(0.008, 0.010, "Imagery: Esri, Maxar, Earthstar Geographics", transform=ax.transAxes, fontsize=4.4, color="white", va="bottom", path_effects=[pe.withStroke(linewidth=1.2, foreground="#111827", alpha=0.8)], zorder=7)
 axk = ax.inset_axes([0.78, 0.805, 0.21, 0.185]); axk.set_facecolor("#e4eef6")
 world[world.ADMIN != "Kenya"].plot(ax=axk, facecolor="#e9edf0", edgecolor="#cdd3d9", linewidth=0.3); ken_hi.plot(ax=axk, facecolor="#c9d3dc", edgecolor="#6f8091", linewidth=0.45)
 axk.scatter([34.19], [0.088], marker="o", s=14, color=RED, edgecolor="white", linewidth=0.4, zorder=5)
