@@ -51,7 +51,7 @@ area = lambda n: 14 + 4.0 * np.asarray(n, float)                          # mark
 
 FW, FH = 7.2, 7.6
 fig = plt.figure(figsize=(FW, FH), dpi=300)
-outer = fig.add_gridspec(2, 1, height_ratios=[1.6, 6.0], hspace=0.045, left=0.075, right=0.985, top=0.99, bottom=0.055)
+outer = fig.add_gridspec(2, 1, height_ratios=[1.35, 6.0], hspace=0.045, left=0.075, right=0.985, top=0.99, bottom=0.055)
 axs = fig.add_subplot(outer[0])
 gs = outer[1].subgridspec(2, 2, width_ratios=[3.0, 1], height_ratios=[1, 1], wspace=0.34, hspace=0.4)
 ax = fig.add_subplot(gs[:, 0]); ax.set_anchor("N"); axc = fig.add_subplot(gs[0, 1]); axd = fig.add_subplot(gs[1, 1])
@@ -61,15 +61,15 @@ fig.canvas.draw()
 bb = axs.get_position(); W_in, H_in = bb.width * FW, bb.height * FH
 Hh = 100 * H_in / W_in; axs.set_xlim(0, 100); axs.set_ylim(0, Hh); axs.axis("off")
 n_card, gap = 5, 3.2; x_start = 0.0; cw = (100 - gap * (n_card - 1)) / n_card
-y0, y1 = 4.4, Hh - 0.4
-titles = ["Wedge\nsampling", "Indoor\ncollection", "DArTseq\ngenotyping", "Kinship\ninference", "Population\nestimates"]
-bodies = [["Wedge fanning out from the", "lake's NE corner; 4 quadrants,", "1 team each per day"],
-          ["Prokopack aspiration;", "4 nearest houses per", "random point; 994 mosquitoes"],
-          ["SeqArt Africa, ILRI Nairobi", "114,038 SNPs → 19,930 (QC)", "→ 11,357; 836 mosquitoes"],
-          ["Dropout-robust GRM kinship", "IBD-pattern classifier", "Plate + heterozygosity checks"],
-          ["4 full-sibling-level pairs", "(2 pass all checks)", "N ≈ 10$^{5}$ adults"]]
+y0, y1 = 0.4, Hh - 0.4
+titles = ["Wedge\nsampling", "Indoor\ncollection", "DArTseq\ngenotyping", "Kinship\ninference", "Dispersal and\npopulation size"]
+bodies = [["Wedge from the lake's", "NE corner, 4 quadrants"],
+          ["Indoor aspiration;", "4 nearest houses per point"],
+          ["DArTseq SNP genotyping,", "SeqArt Africa, Nairobi"],
+          ["Dropout-robust kinship,", "plus artefact checks"],
+          ["Sibling distances and", "sibling-pair counts"]]
 LH = 1.62                                                                  # line height (schematic units)
-body_top = y0 + 1.0 + 3 * LH
+body_top = y0 + 1.0 + 2 * LH
 text_objs = []
 for i in range(n_card):
     x = x_start + i * (cw + gap)
@@ -78,7 +78,7 @@ for i in range(n_card):
     axs.text(x + 2.4, y1 - 2.63, str(i + 1), color="white", fontsize=6.3, fontweight="bold", ha="center", va="center", zorder=4)
     axs.text(x + 4.7, y1 - 2.6, titles[i], fontsize=7, fontweight="bold", color=INK, ha="left", va="center", linespacing=1.0, zorder=4)
     for k, ln in enumerate(bodies[i]):
-        t = axs.text(x + cw / 2, y0 + 0.95 + (2 - k) * LH, ln, fontsize=5.4, color=INK, ha="center", va="bottom", zorder=4); text_objs.append((t, x, x + cw))
+        t = axs.text(x + cw / 2, y0 + 0.95 + (1 - k) * LH, ln, fontsize=5.4, color=INK, ha="center", va="bottom", zorder=4); text_objs.append((t, x, x + cw))
     if i < n_card - 1:
         xa = x + cw + 0.45; ya = (y0 + y1) / 2 + 2.2
         axs.add_patch(FancyArrowPatch((xa, ya), (xa + gap - 0.9, ya), arrowstyle="-|>", mutation_scale=8, color=SLATE, linewidth=1.0, zorder=3))
@@ -128,11 +128,6 @@ for a_, b_ in pairs_hl:
 sx = x_start + 4 * (cw + gap) + cw / 2
 axs.plot([sx - 4.4, sx + 4.4], [ic_c, ic_c], color=INK, lw=0.7, zorder=3)
 for dx in (-4.4, 4.4): axs.add_patch(Circle((sx + dx, ic_c), 0.75, facecolor=RED, edgecolor="white", linewidth=0.4, zorder=4))
-axs.text(sx, ic_c + 1.3, "0.8–0.9 km", fontsize=5.6, ha="center", va="bottom", color=INK)
-# simulation bracket under cards 3-5
-bx0 = x_start + 3 * (cw + gap); bx1 = x_start + 4 * (cw + gap) + cw; yb = 1.7
-axs.plot([bx0, bx0, bx1, bx1], [yb + 0.9, yb, yb, yb + 0.9], color=SLATE, lw=0.7, zorder=2)
-axs.text((bx0 + bx1) / 2, yb - 0.25, "Validated by simulation: dropout, pedigrees, power analysis", fontsize=5.4, color="#475467", ha="center", va="top")
 # overflow check: no body text may exceed its card
 fig.canvas.draw(); inv = axs.transData.inverted()
 for t, xl, xr in text_objs:
