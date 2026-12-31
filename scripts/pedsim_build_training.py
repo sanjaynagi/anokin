@@ -1,4 +1,4 @@
-"""Training pedigrees for the relationship classifier (notebook 13). Run from the project root after scripts/pedsim_inputs.py and scripts/build_pedsim.sh.
+"""Training pedigrees for the relationship classifier (notebook 13). Run from the project root after scripts/pedsim_inputs.py and scripts/pedsim_build.sh.
 
 Generates 700 replicates of each pedigree type (genotypes at the AnoKin autosomal marker positions, funestus_pois genetic map) from a fresh pool of synthetic founders,
 with different seeds from the held-out test runs in results/pedsim/geno (150 replicates). Outputs results/pedsim/train/funestus_pois_<rel>.{vcf.gz,seg}.

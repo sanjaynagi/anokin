@@ -1,7 +1,7 @@
 """Figure 2: AnoKin in the continental (MalariaGEN Af1) PCA space. PCA is fitted on the Af1 reference samples at the DArTseq positions; AnoKin
 (DArTseq) and the 42 Af1 samples from ATSB cluster C38 are projected (same procedure as notebook 09, section 3). Reference samples are coloured by
 the published Af1 PCA cohort (Boddé et al., Science adu3596 Table S1); unlabelled reference samples are grey.
-Run from the project root:  pixi run python scripts/fig_af1_pca.py
+Run from the project root:  pixi run python scripts/fig2_af1_pca.py
 Inputs: results/af1_{ref,c38}_geno_*.npz, results/af1_{ref,c38}_samples.csv, data/geno_filtered.csv, data/master_metadata.csv, data/science_adu3596_table_s1.xlsx
 Outputs: results/af1_pca_coords.csv, results/fig_af1_pca_main.{png,pdf}
 """

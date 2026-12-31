@@ -1,4 +1,4 @@
-"""Publication-ready merged Figure 3: spatial/artefact checks + diploid HMM IBD validation.
+"""Figure 4: spatial/artefact checks + diploid HMM IBD validation.
 
 5-panel layout (7.2 x 5.25 in):
   a  Map of close-kin pairs over satellite imagery (3 clean FS, 1 excess-het pair, 5 flagged 2nd-degree).

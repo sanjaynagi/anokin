@@ -9,7 +9,7 @@ md("""
 # 11 — Pedigree simulations (ped-sim)
 
 How well can close kin be detected and classified in an *Anopheles* genome, and does the GRM estimator work? Pedigrees are simulated with
-[ped-sim](https://github.com/williamslab/ped-sim) (v1.4.7, built locally: `scripts/build_pedsim.sh`), which also writes the exact IBD segments of every simulated pair, so
+[ped-sim](https://github.com/williamslab/ped-sim) (v1.4.7, built locally: `scripts/pedsim_build.sh`), which also writes the exact IBD segments of every simulated pair, so
 the **realised kinship** (the fraction of the genome actually inherited identical by descent) is known for each pair. Inputs are built by `scripts/pedsim_inputs.py` and run by `scripts/pedsim_run.py`.
 
 **Genome models**

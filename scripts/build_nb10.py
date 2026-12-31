@@ -11,7 +11,7 @@ md("""
 Platform comparison: does the kin signal seen with DArTseq show up in whole-genome data, and how much is lost at DArTseq-like density?
 
 **Samples.** The 466 Af1 *An. funestus* from Siaya County (2023, ATSB trial clusters C20, C36, C38), the same county as AnoKin.
-Af1 genotypes were streamed on hyperion by `scripts/af1_extract_siaya_wgs.py` (autosomes 2RL and 3RL only; the X is haploid in males).
+Af1 genotypes were streamed on hyperion by `scripts/prep_af1_siaya_wgs.py` (autosomes 2RL and 3RL only; the X is haploid in males).
 
 **Marker sets.**
 - **WGS**: every common (MAF >= 0.05), biallelic, filter-passing SNP with call rate >= 0.9 in these samples.

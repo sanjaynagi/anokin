@@ -1,5 +1,5 @@
 """Fetch Esri World Imagery tiles covering the Figure 1 map frame and stitch them into one PNG (spatial/ is gitignored).
-Run from the project root:  pixi run python scripts/fetch_satellite.py
+Run from the project root:  pixi run python scripts/prep_fetch_satellite.py
 Output: spatial/satellite_kanyaboli.png and spatial/satellite_kanyaboli.json (lon/lat extent of the mosaic)
 Imagery: Esri, Maxar, Earthstar Geographics and the GIS User Community (Esri World Imagery); credit it wherever the figure is used.
 """

@@ -8,9 +8,9 @@ Close-kin mark–recapture (CKMR) analysis of *Anopheles funestus* from reduced-
 - `anokin/` — Workflow definition (`workflow.py`).
 - `notebooks/` — Analysis notebooks covering QC, population context (MalariaGEN Af1), dropout simulation, kinship inference, pedigree simulations (`ped-sim`), and power/dispersal simulations.
 - `scripts/` — Reproducible calling, diagnostic, notebook-builder, and figure scripts:
-  - `run_ancibd_ibd2.py` — Runs the three-state unphased diploid GP HMM (`helixx.ancibd_gp_ibd2`, [`sanjaynagi/helixx`](https://github.com/sanjaynagi/helixx) commit `cb8d690`) across AnoKin, `ped-sim` pedigrees, and Siaya Af1 whole genomes.
-  - `contamination_scan.py`, `grm_dropout_theory.py`, `grm_missing_sensitivity.py` — Supporting diagnostics for allelic dropout, missingness handling, and well-to-well contamination.
-  - `fig_study_map.py`, `fig_af1_pca.py`, `fig_kin_artefacts_merged.py`, `fig_power_main.py`, `fig_ibd2_bench.py` — Main and supplementary figure scripts (plus `build_nb11.py`, `build_nb12.py`).
+  - `call_ibd2_hmm.py` — Runs the three-state unphased diploid GP HMM (`helixx.ancibd_gp_ibd2`, [`sanjaynagi/helixx`](https://github.com/sanjaynagi/helixx) commit `cb8d690`) across AnoKin, `ped-sim` pedigrees, and Siaya Af1 whole genomes.
+  - `diag_contamination_scan.py`, `diag_grm_dropout_theory.py`, `diag_grm_missing_sensitivity.py` — Supporting diagnostics for allelic dropout, missingness handling, and well-to-well contamination.
+  - `fig1_study_map.py`, `fig2_af1_pca.py`, `fig4_kin_ibd.py`, `fig5_power.py`, `figS8_ibd2_validation.py` — Main and supplementary figure scripts (plus `build_nb11.py`, `build_nb12.py`).
 - `sampling/` — Field sampling design files.
 
 ## Reproducing key outputs
@@ -19,15 +19,15 @@ Raw data (`data/`, `resources/`), generated outputs (`results/`), satellite base
 
 - **Diploid HMM IBD2 calling** (requires `helixx` at commit `cb8d690` or newer):
   ```bash
-  python scripts/run_ancibd_ibd2.py
+  python scripts/call_ibd2_hmm.py
   ```
 - **Main and supplementary figures** (run from the repository root with `pixi`):
   ```bash
-  pixi run python scripts/fig_study_map.py
-  pixi run python scripts/fig_af1_pca.py
-  pixi run python scripts/fig_kin_artefacts_merged.py
-  pixi run python scripts/fig_power_main.py
-  pixi run python scripts/fig_ibd2_bench.py
+  pixi run python scripts/fig1_study_map.py
+  pixi run python scripts/fig2_af1_pca.py
+  pixi run python scripts/fig4_kin_ibd.py
+  pixi run python scripts/fig5_power.py
+  pixi run python scripts/figS8_ibd2_validation.py
   ```
 - **Manuscript and supplement PDFs** (requires Pandoc and Typst via `pixi`):
   ```bash

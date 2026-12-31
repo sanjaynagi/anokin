@@ -1,5 +1,5 @@
 """Sensitivity of AnoKin GRM kinship to the handling of missing genotypes (mean imputation, as used, vs pairwise-complete normalisation).
-Run from the project root: pixi run python scripts/grm_missing_sensitivity.py   (reads data/geno_dropout_filtered.csv, data/kin_pairs.csv)
+Run from the project root: pixi run python scripts/diag_grm_missing_sensitivity.py   (reads data/geno_dropout_filtered.csv, data/kin_pairs.csv)
 """
 import numpy as np, pandas as pd
 geno = pd.read_csv("data/geno_dropout_filtered.csv", index_col=0)

@@ -1,6 +1,6 @@
 """Figure 5: sample size and CKMR precision. Top: dispersal (precision of the sibling-distance estimate against the number of pairs, reconstruction of the whole distribution, kernel-family identification, and genotyped
 mosquitoes needed against population size). Bottom: population size (expected pairs, reliability, bias of the unadjusted estimator).
-Run from the project root:  pixi run python scripts/fig_power_main.py
+Run from the project root:  pixi run python scripts/fig5_power.py
 Inputs (notebook 12): results/power_sample_size.csv, power_dispersal_pairs_extended.csv, power_dispersal_shape_extended.csv, power_dispersal_samples_needed.csv, power_samples_needed.csv, power_dispersal_distribution.csv
 Output: results/fig_power_main.{png,pdf}
 """

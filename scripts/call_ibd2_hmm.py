@@ -3,7 +3,7 @@ across AnoKin (836 samples), ped-sim ground-truth pedigrees (Dbar = 0.09 dropout
 and Siaya Af1 Kenyan WGS (464 samples).
 
 Run in an environment with helixx installed (https://github.com/sanjaynagi/helixx, commit cb8d690):
-  python scripts/run_ancibd_ibd2.py
+  python scripts/call_ibd2_hmm.py
 
 Outputs under results/:
   ibd2_anokin_segs.csv, ibd2_anokin_pairs.csv, ibd2_anokin_tracks.npz,

@@ -1,7 +1,7 @@
 """Figure 1: AnoKin study design and sampling. (a) process schematic, (b) map of houses (area and colour increase with the number of genotyped
 mosquitoes; sampling wedge from the lake's NE corner), (c) mosquitoes per collection date, (d) share of mosquitoes by house size.
-Run from the project root:  pixi run python scripts/fig_study_map.py
-Inputs (Kenya outline: spatial/shapefiles/ken_adm3.shp, dissolved): data/master_metadata.csv, data/geno_dropout_filtered.csv (sample list), spatial/point.gpkg (wedge apex), spatial/kml_atsb.kml, spatial/satellite_kanyaboli.{png,json} (Esri World Imagery; scripts/fetch_satellite.py), spatial/naturalearth/*
+Run from the project root:  pixi run python scripts/fig1_study_map.py
+Inputs (Kenya outline: spatial/shapefiles/ken_adm3.shp, dissolved): data/master_metadata.csv, data/geno_dropout_filtered.csv (sample list), spatial/point.gpkg (wedge apex), spatial/kml_atsb.kml, spatial/satellite_kanyaboli.{png,json} (Esri World Imagery; scripts/prep_fetch_satellite.py), spatial/naturalearth/*
 Output: results/fig_study_map.{png,pdf}
 """
 import warnings; warnings.filterwarnings("ignore")

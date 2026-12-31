@@ -85,7 +85,7 @@ def halfsib_analysis(*, kin_pairs: file, geno_dropout_filtered: file, metadata: 
 def malariagen_integration(
     *, af1_files: list[file], published: list[file], geno_filtered: file, metadata: file
 ):
-    """Af1 integration. ``af1_files`` are produced off-site by scripts/af1_extract_genotypes.py."""
+    """Af1 integration. ``af1_files`` are produced off-site by scripts/prep_af1_reference.py."""
     return notebook(
         path="notebooks/09_malariagen_integration.ipynb",
         output=[
@@ -112,7 +112,7 @@ def malariagen_integration(
 def kenyan_wgs_kinship(
     *, siaya_files: list[file], geno_dropout_filtered: file, af1_site_intersection: file
 ):
-    """Kinship in Af1 Siaya WGS (outputs are plain file assets so downstream notebook tasks can take them as paths and be ordered after this one). ``siaya_files`` come from scripts/af1_extract_siaya_wgs.py (hyperion)."""
+    """Kinship in Af1 Siaya WGS (outputs are plain file assets so downstream notebook tasks can take them as paths and be ordered after this one). ``siaya_files`` come from scripts/prep_af1_siaya_wgs.py (hyperion)."""
     return notebook(
         path="notebooks/10_kenyan_wgs_kinship.ipynb",
         output=[
@@ -149,7 +149,7 @@ def dropout_correction_validation(
 def pedigree_simulations(
     *, pedsim_files: list[file], geno_dropout_filtered: file, wgs_outputs: list[file]
 ):
-    """ped-sim pedigree simulations. ``wgs_outputs`` orders this after notebook 10 (it reads results/wgs_kin_pairs.csv). ``pedsim_files`` come from scripts/pedsim_inputs.py and scripts/pedsim_run.py (ped-sim built by scripts/build_pedsim.sh)."""
+    """ped-sim pedigree simulations. ``wgs_outputs`` orders this after notebook 10 (it reads results/wgs_kin_pairs.csv). ``pedsim_files`` come from scripts/pedsim_inputs.py and scripts/pedsim_run.py (ped-sim built by scripts/pedsim_build.sh)."""
     return notebook(
         path="notebooks/11_pedigree_simulations.ipynb",
         output=[
@@ -201,7 +201,7 @@ def ckmr_power_simulations(*, metadata: file, geno_dropout_filtered: file, kin_p
 def relationship_classification(
     *, pedsim_train_files: list[file], pedsim_test_files: list[file], siaya_files: list[file], kin_pairs: file, geno_dropout_filtered: file
 ):
-    """Likelihood-based relationship classification trained on ped-sim pedigrees with dropout (inputs from scripts/pedsim_train.py and pedsim_run.py)."""
+    """Likelihood-based relationship classification trained on ped-sim pedigrees with dropout (inputs from scripts/pedsim_build_training.py and pedsim_run.py)."""
     return notebook(
         path="notebooks/13_relationship_classification.ipynb",
         output=[
@@ -306,7 +306,7 @@ def main():
     # Phase 6: power simulations (sample size for CKMR; dispersal kernel recovery)
     power = ckmr_power_simulations(metadata=metadata, geno_dropout_filtered=dropout, kin_pairs=kinship)
 
-    # Phase 7: likelihood-based relationship classification (training pedigrees from scripts/pedsim_train.py)
+    # Phase 7: likelihood-based relationship classification (training pedigrees from scripts/pedsim_build_training.py)
     rels8 = ["po", "fs", "hs", "grandparent", "avuncular", "cousin1", "halfcousin1", "cousin2"]
     relclass = relationship_classification(
         pedsim_train_files=[f"results/pedsim/train/funestus_pois_{r}.{e}" for r in rels8 for e in ("seg", "vcf.gz")] + ["results/pedsim/markers.csv"],

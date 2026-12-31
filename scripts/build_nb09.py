@@ -18,7 +18,7 @@ Places the Lake Kanyaboli *An. funestus* in continental context using the Malari
 6. **Agreement with the published Af1 clusters and inversions** (Science adu3596 Tables S1/S2)
 
 **Data provenance.** Af1 genotypes at DArT marker positions were extracted on the LSTM `hyperion` server by
-`scripts/af1_extract_genotypes.py` (the Af1 zarr is too large to stream in a notebook). That script writes the small
+`scripts/prep_af1_reference.py` (the Af1 zarr is too large to stream in a notebook). That script writes the small
 `results/af1_*` files read here. Af1 coordinates are AfunGA1, the same assembly as the DArTseq mapping.
 
 **Caveat on comparisons.** The DArTseq marker set was ascertained in AnoKin (MAF >= 0.01 after QC) and is affected by

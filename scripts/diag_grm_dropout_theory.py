@@ -1,5 +1,5 @@
 """Simulation check of the derivation in Supplementary Note 2: symmetric allelic dropout gives a KING-robust background of about -(d_i+d_j)/2, while the GRM off-diagonal is unaffected.
-Run from the project root: pixi run python scripts/grm_dropout_theory.py
+Run from the project root: pixi run python scripts/diag_grm_dropout_theory.py
 """
 import numpy as np
 rng=np.random.default_rng(1)

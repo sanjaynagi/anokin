@@ -16,7 +16,7 @@ In particular full siblings have regions where *both* chromosomes are shared (IB
 - *Features per pair* (computed on the 9,346 autosomal AnoKin markers, windows of about 100 markers, about 2 Mb): GRM kinship; IBS0 rate; the fraction of windows with no opposite homozygotes (IBD >= 1); the fraction with near-identical genotypes (IBD2-like);
   local-kinship summaries across windows (their spread and the fractions of high and low windows); and the heterozygosity of the two samples (relative to Hardy-Weinberg), so the model can account for dropout severity.
 - *Classes*: parent-offspring (PO), full sibling (FS), second degree (half sibling, grandparent, avuncular pooled), third degree (first cousin), fourth degree or more (half-cousin, second cousin). Only pairs with GRM kinship >= 0.0442 are classified (the candidate filter of notebook 05).
-- *Training*: 700 replicates per pedigree type from `scripts/pedsim_train.py` with two independent dropout draws each (Dbar 0.09, the AnoKin-matched severity of notebook 10b). *Test*: the independent 150-replicate set of notebook 11 with a fresh dropout draw.
+- *Training*: 700 replicates per pedigree type from `scripts/pedsim_build_training.py` with two independent dropout draws each (Dbar 0.09, the AnoKin-matched severity of notebook 10b). *Test*: the independent 150-replicate set of notebook 11 with a fresh dropout draw.
 - *Models*: gradient-boosted classifiers (balanced class weights, so the posteriors assume equal class priors) using (a) GRM kinship alone, (b) kinship + IBS0 rate, (c) all features; an oracle that sees the true realised kinship and true IBD2 fraction (the ceiling); and the fixed-threshold rule.
 """)
 

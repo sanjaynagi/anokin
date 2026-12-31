@@ -1,6 +1,6 @@
 """Sensitivity of realised-kinship variance to the funestus map length: published map used in the paper (Wondji et al. 2005; 338 cM autosomal)
 versus the denser map of Wondji et al. 2007 (BMC Genomics 8:34; chromosome 2 = 64 cM, chromosome 3 = 55 cM, 119 cM autosomal), Poisson crossovers.
-Segment-only ped-sim runs (400 replicates per type). Run from the project root after scripts/pedsim_inputs.py: pixi run python scripts/pedsim_wondji2007.py
+Segment-only ped-sim runs (400 replicates per type). Run from the project root after scripts/pedsim_inputs.py: pixi run python scripts/pedsim_map_sensitivity.py
 Writes results/pedsim_map2007_variance.csv"""
 import subprocess, numpy as np, pandas as pd
 from pathlib import Path

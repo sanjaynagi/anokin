@@ -16,7 +16,6 @@ docs/*.suggestions.json
 docs/manuscript_pre_language_pass.md
 docs/manuscript_v1_single_file.md
 docs/*.pdf
-scripts/fig_ibd_validation.py
 .vscode/
 ServiceSpecification-*.pdf
 .ginkgo/ 
@@ -30,5 +29,5 @@ __pycache__/
 # OS
 .DS_Store
 
-# third-party tools built locally (see scripts/build_pedsim.sh)
+# third-party tools built locally (see scripts/pedsim_build.sh)
 tools/

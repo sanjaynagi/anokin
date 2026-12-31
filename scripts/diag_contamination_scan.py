@@ -11,7 +11,7 @@ physical neighbour of X on the plate, is the signature of cross-contamination. R
 (i) uniformity along the genome (contamination is homogeneous; kinship is carried by IBD blocks), measured as the variance of the
 per-window excess against its binomial expectation; (ii) the donor must be a plate neighbour more often than the other donors.
 
-Run from the project root:  pixi run python scripts/contamination_scan.py
+Run from the project root:  pixi run python scripts/diag_contamination_scan.py
 Inputs: data/geno_dropout_filtered.csv, data/master_metadata.csv, data/kin_pairs.csv
 Outputs: results/contamination_scan_top_donors.csv, results/contamination_scan_summary.csv, results/fig_contamination_scan.{png,pdf}
 """
