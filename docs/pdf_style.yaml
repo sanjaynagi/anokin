@@ -1,6 +1,6 @@
 papersize: a4
 fontsize: 10pt
 margin:
-  x: 1.6cm
+  x: 2.0cm
   y: 1.6cm
 template: coloured-template.typ

@@ -16,6 +16,7 @@ docs/*.suggestions.json
 docs/manuscript_pre_language_pass.md
 docs/manuscript_v1_single_file.md
 docs/*.pdf
+docs/*.docx
 .vscode/
 ServiceSpecification-*.pdf
 .ginkgo/ 

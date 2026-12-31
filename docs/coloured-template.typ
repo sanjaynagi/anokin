@@ -61,6 +61,18 @@
   show table: set par(justify: false)
   show figure.where(kind: table): set block(breakable: true)  // long tables may continue on the next page (header repeats)
 
+  // Subtle continuous line numbers for review (body text only; omitted from titles, headings, figures, and tables)
+  set par.line(
+    numbering: n => text(size: 7pt, fill: rgb("#8a949d"))[#n],
+    numbering-scope: "document",
+    number-margin: left,
+    number-clearance: 10pt,
+    number-align: right,
+  )
+  show heading: set par.line(numbering: none)
+  show figure: set par.line(numbering: none)
+  show table: set par.line(numbering: none)
+
   set text(lang: lang,
            region: region,
            size: fontsize)
