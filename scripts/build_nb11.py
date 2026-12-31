@@ -91,19 +91,53 @@ print("mean realised kinship vs expectation (funestus_pois):"); display(var[var.
 print("ratio of SD, funestus (Poisson) / human:"); display((piv.funestus_pois / piv.human_intf).round(2).to_frame("ratio"))
 """)
 code("""
-fig, ax = plt.subplots(1, 2, figsize=(17, 5.2))
-order = [r for r in RELS if r != "po"]
-data = pd.concat([pd.DataFrame({"model": m, "relationship": LABEL[r], "realised kinship": PHI[(m, r)]}) for m in ["funestus_pois", "human_intf"] for r in order])
-sns.violinplot(data=data, x="relationship", y="realised kinship", hue="model", split=True, inner="quart", cut=0, ax=ax[0], palette=["C0", "C1"], density_norm="width")
-for r, e in EXPECTED.items():
-    if r != "po": ax[0].hlines(e, order.index(r) - 0.4, order.index(r) + 0.4, color="k", lw=1, ls=":")
-for t in (T1, T2, T3): ax[0].axhline(t, color="grey", lw=0.6, ls="--")
-ax[0].set_title("Realised kinship: funestus (published map, Poisson) vs stylised human", fontsize=10); ax[0].tick_params(axis="x", rotation=25)
-fs_sd = var[var.relationship == "fs"].set_index("model").loc[MODELS, "sd"]
-ax[1].bar(range(len(MODELS)), fs_sd.values, color=["C0", "C2", "C3", "C4", "C1"])
-ax[1].set_xticks(range(len(MODELS))); ax[1].set_xticklabels(MODELS, rotation=20, ha="right"); ax[1].set_ylabel("SD of realised kinship, full siblings")
-ax[1].set_title("Full-sibling kinship variance by genome model", fontsize=10)
-plt.tight_layout(); plt.savefig(RES / "fig_pedsim_variance.png", dpi=150, bbox_inches="tight"); plt.show()
+fig, ax = plt.subplots(figsize=(7.2, 4.1), layout="constrained")
+relationships = {
+    "fs": "Full siblings",
+    "hs": "Half-siblings",
+    "grandparent": "Grandparent–grandchild",
+    "avuncular": "Aunt/uncle–niece/nephew",
+    "cousin1": "First cousins",
+    "halfcousin1": "Half-first cousins",
+    "cousin2": "Second cousins",
+}
+genomes = {
+    "funestus_pois": r"$\it{An.\ funestus}$",
+    "human_intf": "Human genome model",
+}
+colours = ["#287b8e", "#d48344"]
+data = pd.concat([
+    pd.DataFrame({
+        "Genome": genome_label,
+        "Relationship": relationship_label,
+        "Realised kinship": PHI[(genome, relationship)],
+    })
+    for genome, genome_label in genomes.items()
+    for relationship, relationship_label in relationships.items()
+], ignore_index=True)
+
+ax.grid(False)
+for threshold in (T1, T2, T3):
+    ax.axvline(threshold, color="#8a949d", lw=0.8, ls=(0, (4, 4)), zorder=0)
+sns.violinplot(
+    data=data, x="Realised kinship", y="Relationship", hue="Genome",
+    order=list(relationships.values()), hue_order=list(genomes.values()),
+    split=True, inner=None, cut=0, density_norm="width",
+    palette=colours, linewidth=0.7, saturation=1, ax=ax,
+)
+for row, relationship in enumerate(relationships):
+    ax.vlines(EXPECTED[relationship], row - 0.34, row + 0.34,
+              color="#18212a", lw=1.05, linestyles="dotted", zorder=4)
+
+ax.set(xlim=(-0.006, 0.43), xticks=np.arange(0, 0.41, 0.05),
+       xlabel="Realised kinship coefficient", ylabel="")
+ax.tick_params(axis="both", labelsize=9)
+ax.tick_params(axis="y", length=0)
+ax.legend(loc="upper right", bbox_to_anchor=(1.0, 1.11), ncol=2,
+          frameon=False, fontsize=9, title=None, borderaxespad=0)
+sns.despine(ax=ax, left=True)
+fig.savefig(RES / "fig_pedsim_variance.png", dpi=450, facecolor="white")
+plt.show()
 """)
 
 md("""

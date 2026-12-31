@@ -25,8 +25,8 @@ This document describes the complete AnoKin dataset: field sampling data and DAr
 | `Report_DMo25-3087_SilicoDArT_1.csv` | 226 MB | 109,822 | 909 | SilicoDArT presence/absence markers |
 | `Report_DMo25-3087_SNP_2.csv` | 274 MB | 126,195 | 918 | SNP genotypes (ref + alt allele rows) |
 | `Report_DMo25-3087_SNP_3.csv` | 223 MB | 101,895 | 918 | SNP genotypes (additional loci) |
-| `Report_DMo25-3087_SNP_mapping_2.csv` | 146 MB | 63,101 | 920 | SNP mapping/annotation + read counts |
-| `Report_DMo25-3087_SNP_mapping_3.csv` | 119 MB | 50,951 | 920 | SNP mapping/annotation + read counts |
+| `Report_DMo25-3087_SNP_mapping_2.csv` | 146 MB | 63,101 | 920 | SNP mapping/annotation + 0/1/2 genotype calls (no read counts) |
+| `Report_DMo25-3087_SNP_mapping_3.csv` | 119 MB | 50,951 | 920 | SNP mapping/annotation + 0/1/2 genotype calls (no read counts) |
 | `seqart_sample_tracking_file.csv` | 47 KB | 944 | 9 | Plate layout (PlateID, Row, Column, Species) |
 | `metadata.xlsx` | 28 KB | — | — | Additional metadata |
 | `kemri_sequencing_plate.xlsx` | 72 KB | — | — | KEMRI plate layout |
@@ -78,11 +78,11 @@ SNP genotypes. **Two rows per SNP locus** (reference allele row + alternative al
 
 ### SNP Mapping Files (`_SNP_mapping_2.csv`, `_SNP_mapping_3.csv`)
 
-Annotation and read-count data for the same SNP loci. **One row per allele** (same row count as corresponding SNP file).
+Annotation and genotype calls for the same SNP loci in the DArT one-row format (0 = homozygous reference, 1 = homozygous alternative, 2 = heterozygous, `-` = missing; checked 2026-11: **these files contain no per-sample read counts**). The only depth information is the marker-level `AvgCountRef` / `AvgCountSnp`. One row per locus.
 
 - **Extra metadata columns** (1–26): Include `AlleleSequenceRef`, `AlleleSequenceSnp`, `TrimmedSequenceRef`, `TrimmedSequenceSnp` (both ref and alt sequences in each row)
-- **Sample columns** (27–920): 894 samples — values are **read counts** (integers), not binary genotypes
-- Correspond 1:1 with rows in the SNP files
+- **Sample columns** (27–920): 894 samples, values 0/1/2/`-` as above
+- One row per locus (63,094 and 50,944 loci)
 
 ---
 

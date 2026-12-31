@@ -8,11 +8,12 @@ code = lambda s: C.append(nbf.v4.new_code_cell(s.strip("\n")))
 md("""
 # 12 — CKMR power simulations
 
-Two questions for designing a close-kin study in *An. funestus*, built on what the earlier notebooks measured:
+Three questions for designing a close-kin study in *An. funestus*, built on what the earlier notebooks measured:
 
 1. **Sample size (Sim 3).** How many mosquitoes must be genotyped to estimate population size with a given precision, once we account for how many full-sibling pairs are
    *detected* (the intrinsic kinship variance and dropout limit recall; other relatives can contaminate the count; plate or contamination artefacts add false pairs)?
 2. **Dispersal (Sim 4).** How many sibling pairs are needed to recover a dispersal kernel (its scale and its shape) within the real AnoKin sampling frame, and how much do false pairs and the edge of the study area bias it?
+3. **Samples for dispersal (Sim 5).** How many sibling pairs, and so how many genotyped mosquitoes at a given population size, are needed to estimate the mean or median sibling distance to a target precision or to identify the kernel family, and how much does the size of the sampling frame matter?
 
 **Sim 3 model.** The sampled individuals belong to `N_fam` families; the family weights are equal (no reproductive variance) or Gamma-distributed with shape kappa (kappa = 1 is strong variance in family size).
 The number of full-sibling pairs among n sampled individuals is the number of within-family pairs. The estimator is the one used in notebook 07, `N = n(n-1)/(2k)`, with k the observed pair count,
@@ -126,19 +127,30 @@ print("Half-sibling contamination (GRM + QC, N_e = 100,000, n = 2000): median re
 display(hs_contam[(hs_contam.N_nominal == 100000) & (hs_contam.n == 2000) & (hs_contam.kappa == "equal family weights")].set_index("half_sib_pairs_per_FS_pair")[["median_N_adj_over_N", "cv_adj", "exp_k_obs"]].round(2))
 """)
 code("""
-# Samples needed: smallest n with expected observed pairs >= K (CV ~ 1/sqrt(K): K = 11 -> 0.30, 25 -> 0.20, 100 -> 0.10), by scenario
+# Samples needed for a target CV of the population-size estimate.
+# N_hat = r n(n-1)/(2k) is proportional to 1/k, and k ~ Poisson(E) with E = r n(n-1)/(2N). The CV of 1/k is larger than 1/sqrt(E) (0.41, not 0.30, at E = 11),
+# so the expected number of pairs needed for each target CV is solved from the exact distribution (conditional on k >= 1; it reproduces the simulated CVs above:
+# E = 15.5 -> 0.300, E = 96 -> 0.104).
+from scipy.stats import poisson
+from scipy.optimize import brentq
+def cv_estimate(E):
+    kmax = int(E + 12 * np.sqrt(E) + 60); k = np.arange(1, kmax); w = poisson.pmf(k, E); w = w / w.sum()
+    m = (w / k).sum(); return np.sqrt((w / k ** 2).sum() - m ** 2) / m
+CV_TARGETS = [0.45, 0.30, 0.20, 0.10]
+E_FOR_CV = {c: brentq(lambda E: cv_estimate(E) - c, 7, 5000) for c in CV_TARGETS}
+print("Expected observed pairs needed for each target CV:", {c: round(e, 1) for c, e in E_FOR_CV.items()})
 rows = []
 for sname, s in SCEN.items():
     for N_e in NE:
-        for K, cv in [(5, 0.45), (11, 0.30), (25, 0.20), (100, 0.10)]:
-            n_need = int(np.ceil((1 + np.sqrt(1 + 8 * N_e * K / s["r"])) / 2))
-            rows.append(dict(scenario=sname, N_e=N_e, target_CV=cv, expected_observed_pairs=K, samples_needed=n_need))
+        for cv in CV_TARGETS:
+            K = E_FOR_CV[cv]; n_need = int(np.ceil((1 + np.sqrt(1 + 8 * N_e * K / s["r"])) / 2))
+            rows.append(dict(scenario=sname, N_e=N_e, target_CV=cv, expected_observed_pairs=round(K, 1), samples_needed=n_need))
 need = pd.DataFrame(rows); need.to_csv(RES / "power_samples_needed.csv", index=False)
 display(need[need.scenario.isin(["ideal", "GRM + QC"])].pivot_table(index=["scenario", "N_e"], columns="target_CV", values="samples_needed").round(0))
 # AnoKin on the curve: n = 836 and N_e of about 87,000 (k = 4)
 n_a, N_a = 836, 87258
 for sname in ["ideal", "GRM + QC"]:
-    r_ = SCEN[sname]["r"]; print(f"AnoKin (n = 836, N_e ~ 87,000): expected observed pairs {r_ * n_a * (n_a - 1) / 2 / N_a:.1f}, CV ~ {1 / np.sqrt(r_ * n_a * (n_a - 1) / 2 / N_a):.2f} ({sname})")
+    E_a = SCEN[sname]["r"] * n_a * (n_a - 1) / 2 / N_a; print(f"AnoKin (n = 836, N_e ~ 87,000): expected observed pairs {E_a:.1f}, CV {cv_estimate(E_a):.2f} ({sname})")
 """)
 code("""
 fig, ax = plt.subplots(1, 3, figsize=(18, 5))
@@ -337,6 +349,242 @@ ax[2].axhline(1 / 3, color="grey", ls=":", lw=0.8); ax[2].set_xscale("log"); ax[
 plt.tight_layout(); plt.savefig(RES / "fig_power_dispersal.png", dpi=150, bbox_inches="tight"); plt.show()
 """)
 
+md("""
+## 3. Sim 5: samples and sibling pairs needed to estimate dispersal
+
+Sim 4 gave the precision of the dispersal estimate for 4 to 50 pairs. Here the same simulated pools and likelihood are run up to 200 pairs (400 replicates per kernel and pair number) to answer two design questions.
+
+1. **How many pairs, and then how many mosquitoes?** The number of pairs needed for a target precision is read off the error curves (nine kernels: Gaussian, exponential and fat-tailed, three scales each). It is converted to samples with the same detection model as Sim 3,
+   expected observed pairs E = r n (n - 1) / (2 N_e), with the observed count Poisson(E), so that the target number of pairs is reached with 80% probability. The targets are the relative RMSE of the *mean* sibling distance (which depends on the kernel's tail), of the *median* sibling distance (robust to the tail), and correct identification of the kernel family.
+   Two estimators are compared: frame-aware with the family known, and frame-aware with the family chosen by likelihood (the realistic case).
+2. **Does the size of the sampling frame matter?** Sub-frames are made from the houses within 1.5 or 2.0 km of the centroid (76 and 101 of the 128 houses). A frame twice as wide with the same kernel is equivalent to the same frame with a kernel half the size, which is covered by the nine kernels.
+
+Assumptions as in Sim 4 (independent sibling displacement from a shared natal origin, even effort across houses, full-sibling pairs only, no false pairs). N_e is the size of the population from which the sampled mosquitoes are drawn.
+""")
+code("""
+# Extended sweep over the number of sibling pairs k: same pools and frame-aware likelihood as above, up to k = 200.
+# Two targets: the mean sibling distance (depends on the tail of the kernel) and the median sibling distance (robust to the tail).
+KS2 = [4, 6, 8, 10, 15, 20, 30, 50, 75, 100, 150, 200]; R2 = 400
+pair_dist = lambda kd, sc, n=150_000: np.linalg.norm(displace(KIND[kd], sc, n, rng) - displace(KIND[kd], sc, n, rng), axis=1)
+GMED = {kd: np.array([np.median(pair_dist(kd, sc)) for sc in GRID[kd]]) for kd in GRID}                      # true median sibling distance at each grid node
+TRUE_MED = {key: np.median(pair_dist(key[0], key[1], 300_000)) for key in KERNELS}
+rows, conf = [], []
+for key in KERNELS:
+    kind = key[0]; pool = POOL[key]
+    for k in KS2:
+        d = pool[rng.integers(0, len(pool), size=(R2, k))]
+        best = fit(d)
+        stack = np.stack([best[kd][1] for kd in KINDS]); pick = stack.argmax(0)
+        for qty, G, truth in [("mean", GMEAN, TRUE_MEAN[key]), ("median", GMED, TRUE_MED[key])]:
+            est_known = G[kind][best[kind][0]]
+            est_sel = np.array([G[KINDS[pk]][best[KINDS[pk]][0][i]] for i, pk in enumerate(pick)])
+            naive = d.mean(1) if qty == "mean" else np.median(d, axis=1)
+            for nm, e in [("naive sample " + qty, naive), ("frame-aware, family known", est_known), ("frame-aware, family chosen by likelihood", est_sel)]:
+                rows.append(dict(kernel=kind, scale=key[1], k=k, quantity=qty, method=nm.replace("naive sample median", "naive sample mean").replace("naive sample mean", "naive sample"), true_value=truth,
+                                 median_rel_error=np.median((e - truth) / truth), rel_rmse=np.sqrt(np.mean((e - truth) ** 2)) / truth,
+                                 frac_within_25pct=np.mean(np.abs(e - truth) / truth <= 0.25), frac_within_50pct=np.mean(np.abs(e - truth) / truth <= 0.50)))
+        conf.append(dict(kernel=kind, scale=key[1], k=k, accuracy=np.mean(np.array(KINDS)[pick] == kind)))
+ext = pd.DataFrame(rows); ext_id = pd.DataFrame(conf)
+ext.round(4).to_csv(RES / "power_dispersal_pairs_extended.csv", index=False); ext_id.round(4).to_csv(RES / "power_dispersal_shape_extended.csv", index=False)
+for qty in ("mean", "median"):
+    e_ = ext[ext.quantity == qty]
+    print(f"Median over the 9 kernels, relative RMSE of the true {qty} sibling distance:"); display(e_.pivot_table(index="method", columns="k", values="rel_rmse", aggfunc="median").round(2))
+    print(f"Median over the 9 kernels, fraction of estimates of the {qty} within 25% of the truth:"); display(e_.pivot_table(index="method", columns="k", values="frac_within_25pct", aggfunc="median").round(2))
+print("Kernel family identified correctly (likelihood), median over kernels, and for the worst kernel:")
+display(pd.concat([ext_id.pivot_table(columns="k", values="accuracy", aggfunc="median").rename(index={"accuracy": "median"}), ext_id.pivot_table(columns="k", values="accuracy", aggfunc="min").rename(index={"accuracy": "worst kernel"})]).round(2))
+""")
+code("""
+# Pairs needed: smallest k (log-linear interpolation of a monotone envelope) at which a target is met, per kernel, then median and worst case over the 9 kernels
+def k_needed(ks, v, target, below):
+    v = np.minimum.accumulate(v) if below else np.maximum.accumulate(v)
+    ok = np.where(v <= target)[0] if below else np.where(v >= target)[0]
+    if len(ok) == 0: return np.inf
+    i = ok[0]
+    if i == 0: return float(ks[0])
+    x0, x1 = np.log(ks[i - 1]), np.log(ks[i]); y0, y1 = v[i - 1], v[i]
+    return float(np.exp(x0 + (target - y0) / (y1 - y0) * (x1 - x0)))
+TARGETS = [("mean distance, relative RMSE <= 0.30", "mean", 0.30), ("mean distance, relative RMSE <= 0.20", "mean", 0.20),
+           ("median distance, relative RMSE <= 0.30", "median", 0.30), ("median distance, relative RMSE <= 0.20", "median", 0.20), ("median distance, relative RMSE <= 0.15", "median", 0.15),
+           ("kernel family identified in >= 80%", "id", 0.80), ("kernel family identified in >= 90%", "id", 0.90)]
+rows = []
+for label, qty, tgt in TARGETS:
+    for method in (["frame-aware, family known", "frame-aware, family chosen by likelihood", "naive sample"] if qty != "id" else ["likelihood"]):
+        ks_ = []
+        for key in KERNELS:
+            if qty != "id":
+                g = ext[(ext.kernel == key[0]) & (ext.scale == key[1]) & (ext.method == method) & (ext.quantity == qty)].sort_values("k"); ks_.append(k_needed(g.k.values, g.rel_rmse.values, tgt, True))
+            else:
+                g = ext_id[(ext_id.kernel == key[0]) & (ext_id.scale == key[1])].sort_values("k"); ks_.append(k_needed(g.k.values, g.accuracy.values, tgt, False))
+        ks_ = np.array(ks_)
+        rows.append(dict(target=label, method=method, pairs_median_kernel=np.median(ks_), pairs_worst_kernel=ks_.max(), pairs_best_kernel=ks_.min(), n_kernels_not_reached=int(np.isinf(ks_).sum())))
+kneed = pd.DataFrame(rows); kneed.round(1).to_csv(RES / "power_dispersal_pairs_needed.csv", index=False)
+display(kneed.round(1))
+""")
+code("""
+# From pairs to samples. Expected pairs E = r n (n-1) / (2 N_e); the number of observed pairs is Poisson(E), so P(observed >= k) >= 0.8 needs E = Gamma(k, 1) quantile 0.8
+from scipy.stats import gamma
+def n_for_E(E, N_e, r): return int(np.ceil((1 + np.sqrt(1 + 8 * N_e * E / r)) / 2))
+rows = []
+for (label, method, k_med, k_worst) in [(r.target, r.method, r.pairs_median_kernel, r.pairs_worst_kernel) for r in kneed.itertuples() if r.method in ("frame-aware, family chosen by likelihood", "likelihood")]:
+    for which, k in [("median kernel", k_med), ("worst kernel", k_worst)]:
+        if not np.isfinite(k): continue
+        kk = int(np.ceil(k))
+        for sname in ["ideal", "GRM + QC"]:
+            for N_e in NE:
+                rows.append(dict(target=label, kernel_case=which, pairs_needed=kk, scenario=sname, N_e=N_e,
+                                 samples_expected=n_for_E(kk, N_e, SCEN[sname]["r"]), samples_80pct=n_for_E(gamma.ppf(0.8, kk), N_e, SCEN[sname]["r"])))
+snd = pd.DataFrame(rows); snd.to_csv(RES / "power_dispersal_samples_needed.csv", index=False)
+sel = snd[(snd.scenario == "GRM + QC") & (snd.kernel_case == "median kernel")]
+print("Samples needed (GRM + QC; family chosen by likelihood; median kernel; 80% chance of reaching the pair count):"); display(sel.pivot_table(index=["target", "pairs_needed"], columns="N_e", values="samples_80pct").round(0))
+sel = snd[(snd.scenario == "GRM + QC") & (snd.kernel_case == "worst kernel")]
+print("Same, worst kernel:"); display(sel.pivot_table(index=["target", "pairs_needed"], columns="N_e", values="samples_80pct").round(0))
+""")
+code("""
+# The same conversions across the plausible range of N for AnoKin: the 95% limits of the full-sibling CKMR estimate (34,080 and 320,251), the point estimate (87,258),
+# the round figure of 100,000 and the clean-pair estimate (174,515). Dispersal targets use the 80% Poisson criterion; the CV rows use the expected pair count.
+NE_ANOKIN = [34_080, 87_258, 100_000, 174_515, 320_251]; r_q = SCEN["GRM + QC"]["r"]
+rows = []
+for r in kneed.itertuples():
+    if r.method not in ("frame-aware, family chosen by likelihood", "likelihood"): continue
+    for which, k in [("median kernel", r.pairs_median_kernel), ("worst kernel", r.pairs_worst_kernel)]:
+        if not np.isfinite(k): continue
+        kk = int(np.ceil(k))
+        for N_e in NE_ANOKIN:
+            rows.append(dict(target=r.target, kernel_case=which, pairs_needed=kk, N_e=N_e, samples_80pct=n_for_E(gamma.ppf(0.8, kk), N_e, r_q)))
+for cv in CV_TARGETS:
+    for N_e in NE_ANOKIN:
+        rows.append(dict(target=f"population size, CV {cv:.2f}", kernel_case="n/a", pairs_needed=round(E_FOR_CV[cv], 1), N_e=N_e, samples_80pct=n_for_E(E_FOR_CV[cv], N_e, r_q)))
+snd_a = pd.DataFrame(rows); snd_a.to_csv(RES / "power_samples_needed_anokin_range.csv", index=False)
+display(snd_a[snd_a.kernel_case.isin(["median kernel", "n/a"])].pivot_table(index=["target", "pairs_needed"], columns="N_e", values="samples_80pct").round(0))
+""")
+code("""
+# Frame design: sub-frames made of the houses within a given radius of the centroid. (A frame twice as wide with the same kernel is equivalent to the same frame with a kernel half the size, which is already in the nine kernels above.)
+# Pools use an origin box of frame + a scale-dependent margin; retention rho = P(sibling also observed | one sibling observed) uses the 3 km margin of the main analysis.
+def make_frame(Hf, catch):
+    return dict(H=Hf, tree=cKDTree(Hf), catch=catch)
+def draw_pool(fr, kind, scale, target, margin, max_draws=24_000_000, chunk=1_000_000):
+    lo, hi = fr["H"].min(0) - margin, fr["H"].max(0) + margin
+    pool, kept, a_obs, tot = [], 0, 0, 0
+    while kept < target and tot < max_draws:
+        o = rng.uniform(lo, hi, size=(chunk, 2)); a_ = o + displace(KIND[kind], scale, chunk, rng); b_ = o + displace(KIND[kind], scale, chunk, rng)
+        da, ia = fr["tree"].query(a_); db, ib = fr["tree"].query(b_); oka = da < fr["catch"]; ok = oka & (db < fr["catch"])
+        pool.append(np.maximum(np.linalg.norm(fr["H"][ia[ok]] - fr["H"][ib[ok]], axis=1), 0.03)); kept += ok.sum(); a_obs += oka.sum(); tot += chunk
+    return np.concatenate(pool), kept / max(a_obs, 1), kept / tot
+GRID_F = {"Gaussian": np.geomspace(0.12, 1.6, 9), "exponential": np.geomspace(0.15, 2.4, 9), "fat-tailed": np.geomspace(0.06, 1.0, 9)}
+PD_F = {kd: [pair_dist(kd, sc) for sc in sc_] for kd, sc_ in GRID_F.items()}
+GM_F = {kd: np.array([p_.mean() for p_ in v]) for kd, v in PD_F.items()}; GD_F = {kd: np.array([np.median(p_) for p_ in v]) for kd, v in PD_F.items()}
+def frame_study(name, fr, ks=(10, 20, 50, 100), reps=300):
+    LD = {}
+    for kd, sc_ in GRID_F.items():
+        L = []
+        for sc in sc_:
+            pl, _, _ = draw_pool(fr, kd, sc, 12_000, margin=min(3.0, (5.0 if kd == "fat-tailed" else 4.0) * sc + 0.5))
+            cnt = np.bincount(np.digitize(pl, BINS) - 1, minlength=len(BINS) - 1).astype(float); L.append(np.log((cnt + 0.5) / (cnt.sum() + 0.5 * len(cnt))))
+        LD[kd] = np.array(L)
+    out = []
+    for key in [("Gaussian", 0.6), ("exponential", 0.8), ("fat-tailed", 0.3)]:
+        kind = key[0]; pool, rho, frac = draw_pool(fr, kind, key[1], 20_000, margin=3.0); tm = TRUE_MEAN[key]
+        for k in ks:
+            d = pool[rng.integers(0, len(pool), size=(reps, k))]; b = np.digitize(d, BINS) - 1
+            ll = {kd: LD[kd][:, b].sum(-1) for kd in KINDS}; est_known = GM_F[kind][ll[kind].argmax(0)]
+            pick = np.stack([ll[kd].max(0) for kd in KINDS]).argmax(0)
+            est_sel = np.array([GM_F[KINDS[pk]][ll[KINDS[pk]][:, i].argmax()] for i, pk in enumerate(pick)])
+            est_med_sel = np.array([GD_F[KINDS[pk]][ll[KINDS[pk]][:, i].argmax()] for i, pk in enumerate(pick)]); tmd = TRUE_MED[key]
+            out.append(dict(frame=name, houses=len(fr["H"]), width_km=np.ptp(fr["H"][:, 0]), height_km=np.ptp(fr["H"][:, 1]), kernel=kind, scale=key[1], true_mean=tm, observable_mean=pool.mean(), edge_effect=pool.mean() / tm - 1,
+                            retention=rho, k=k, rel_rmse_known=np.sqrt(np.mean((est_known - tm) ** 2)) / tm, rel_rmse_chosen=np.sqrt(np.mean((est_sel - tm) ** 2)) / tm, rel_rmse_naive=np.sqrt(np.mean((d.mean(1) - tm) ** 2)) / tm,
+                            rel_rmse_median_chosen=np.sqrt(np.mean((est_med_sel - tmd) ** 2)) / tmd, id_accuracy=np.mean(np.array(KINDS)[pick] == kind)))
+    return out
+ctr = H.mean(0); rad = np.linalg.norm(H - ctr, axis=1)
+FRAMES = [("central 1.5 km", make_frame(H[rad <= 1.5], CATCH)), ("central 2.0 km", make_frame(H[rad <= 2.0], CATCH)), ("AnoKin frame", make_frame(H, CATCH))]
+rows = []
+for name, fr in FRAMES:
+    print(f"{name}: {len(fr['H'])} houses", flush=True); rows += frame_study(name, fr)
+frames = pd.DataFrame(rows); frames.round(4).to_csv(RES / "power_dispersal_frames.csv", index=False)
+print("Frame-aware relative RMSE of the true mean (family known; mean over the 3 kernels):"); display(frames.pivot_table(index="frame", columns="k", values="rel_rmse_known").loc[[n for n, _ in FRAMES]].round(2))
+print("Frame-aware relative RMSE (family chosen by likelihood):"); display(frames.pivot_table(index="frame", columns="k", values="rel_rmse_chosen").loc[[n for n, _ in FRAMES]].round(2))
+print("Frame-aware relative RMSE of the true median (family chosen by likelihood):"); display(frames.pivot_table(index="frame", columns="k", values="rel_rmse_median_chosen").loc[[n for n, _ in FRAMES]].round(2))
+print("Kernel family identified correctly:"); display(frames.pivot_table(index="frame", columns="k", values="id_accuracy").loc[[n for n, _ in FRAMES]].round(2))
+print("Edge effect (observable mean / true mean - 1) and retention (P(sibling also observed | one observed)):"); display(frames[frames.k == 20].pivot_table(index="frame", columns="kernel", values=["edge_effect", "retention"]).loc[[n for n, _ in FRAMES]].round(2))
+""")
+
+md("""
+## Sim 6: reconstructing the whole distribution of sibling distances
+
+Estimating the median sibling distance is not the same as describing dispersal. The aim is the whole distribution of sibling distances (the dispersal kernel): how many siblings stay close, how many go far, and how heavy the tail is.
+We use the same houses, catchments and frame-aware likelihood as Sim 4-5, and compare the *true* untruncated sibling-distance distribution of each of the nine kernels with the distribution implied by the fitted kernel
+(family known, or chosen by likelihood). The error is the Kolmogorov-Smirnov (KS) distance, the largest gap between the two cumulative distributions (0.05 means the cumulative distribution is within five percentage points everywhere),
+and the error of five quantiles; the naive empirical distribution of the observed distances is shown for comparison up to 200 pairs. Here the scale is refined between grid nodes (parabola through the log-likelihood profile),
+because the 22% grid steps of Sim 4-5 would otherwise set a floor on the KS distance.
+""")
+code("""
+# Sim 6: reconstructing the whole distribution of sibling distances (the dispersal kernel), not just its median.
+# Truth: the untruncated sibling-distance distribution of each of the 9 kernels. Estimate: the distribution implied by the fitted kernel (scale from the frame-aware likelihood; family known or chosen by likelihood),
+# compared with the naive empirical distribution of the observed distances. Error = Kolmogorov-Smirnov distance (largest gap between the two cumulative distributions) and the error of five quantiles.
+pair_dist = lambda kd, sc, n=150_000: np.linalg.norm(displace(KIND[kd], sc, n, rng) - displace(KIND[kd], sc, n, rng), axis=1)
+XS = np.geomspace(0.02, 40, 500); QS = np.array([0.1, 0.25, 0.5, 0.75, 0.9])
+def cdf_q(d):
+    s = np.sort(d); return np.searchsorted(s, XS) / len(s), np.quantile(d, QS)
+NODE_F, NODE_Q = {}, {}
+for kd, sc_ in GRID.items():
+    out = [cdf_q(pair_dist(kd, sc, 200_000)) for sc in sc_]
+    NODE_F[kd] = np.array([o[0] for o in out]); NODE_Q[kd] = np.array([o[1] for o in out])
+TRUE_F, TRUE_Q = {}, {}
+for key in KERNELS: TRUE_F[key], TRUE_Q[key] = cdf_q(pair_dist(key[0], key[1], 400_000))
+def interp_est(table, ll, node_best):
+    # table: (nodes, X). ll: (nodes, R) log-likelihood profile. Parabolic refinement of the best node in log-scale (nodes are geometric), then linear interpolation of the table.
+    R = ll.shape[1]; i = node_best; j = np.clip(i, 1, ll.shape[0] - 2)
+    l0, l1, l2 = ll[j - 1, np.arange(R)], ll[j, np.arange(R)], ll[j + 1, np.arange(R)]
+    den = l0 - 2 * l1 + l2; off = np.where(den < -1e-9, 0.5 * (l0 - l2) / den, 0.0); off = np.clip(off, -1, 1)
+    off = np.where((i == 0) | (i == ll.shape[0] - 1), 0.0, off)
+    pos = np.clip(i + off, 0, ll.shape[0] - 1); lo = np.floor(pos).astype(int); lo = np.clip(lo, 0, ll.shape[0] - 2); w = (pos - lo)[:, None]
+    return (1 - w) * table[lo] + w * table[lo + 1]
+KS6 = [4, 6, 8, 10, 15, 20, 30, 50, 75, 100, 150, 200, 300, 400, 600, 800]; R6 = 400
+rows = []
+for key in KERNELS:
+    kind = key[0]; pool = POOL[key]
+    for k in KS6:
+        d = pool[rng.integers(0, len(pool), size=(R6, k))]
+        b = np.digitize(d, BINS) - 1; LL = {kd: LOGD[kd][:, b].sum(-1) for kd in KINDS}; bi = {kd: LL[kd].argmax(0) for kd in KINDS}
+        pick = np.stack([LL[kd].max(0) for kd in KINDS]).argmax(0)
+        F_known, Q_known = interp_est(NODE_F[kind], LL[kind], bi[kind]), interp_est(NODE_Q[kind], LL[kind], bi[kind])
+        FK = {kd: interp_est(NODE_F[kd], LL[kd], bi[kd]) for kd in KINDS}; QK = {kd: interp_est(NODE_Q[kd], LL[kd], bi[kd]) for kd in KINDS}
+        F_sel = np.stack([FK[KINDS[pk]][i] for i, pk in enumerate(pick)]); Q_sel = np.stack([QK[KINDS[pk]][i] for i, pk in enumerate(pick)])
+        cand = [("frame-aware, family known", F_known, Q_known), ("frame-aware, family chosen by likelihood", F_sel, Q_sel)]
+        if k <= 200: cand = [("naive sample", (d[:, :, None] <= XS).mean(1), np.quantile(d, QS, axis=1).T)] + cand      # the naive comparator is shown up to 200 pairs
+        for nm, F, Q in cand:
+            ks = np.abs(F - TRUE_F[key]).max(1)
+            rows.append(dict(kernel=kind, scale=key[1], k=k, method=nm, ks_mean=ks.mean(), ks_median=np.median(ks), frac_ks_le_010=np.mean(ks <= 0.10), frac_ks_le_005=np.mean(ks <= 0.05),
+                             **{f"relerr_q{int(q * 100)}": np.sqrt(np.mean(((Q[:, j] - TRUE_Q[key][j]) / TRUE_Q[key][j]) ** 2)) for j, q in enumerate(QS)}))
+dist6 = pd.DataFrame(rows); dist6.round(4).to_csv(RES / "power_dispersal_distribution.csv", index=False)
+print("Mean KS distance between the estimated and true sibling-distance distributions (median over the 9 kernels):")
+display(dist6.pivot_table(index="method", columns="k", values="ks_mean", aggfunc="median").round(3))
+print("... and for the worst kernel:"); display(dist6.pivot_table(index="method", columns="k", values="ks_mean", aggfunc="max").round(3))
+print("Relative RMSE of the 90th percentile (family chosen by likelihood; median and worst kernel):")
+s_ = dist6[dist6.method == "frame-aware, family chosen by likelihood"]; display(pd.concat([s_.pivot_table(columns="k", values="relerr_q90", aggfunc="median").rename(index={"relerr_q90": "median"}), s_.pivot_table(columns="k", values="relerr_q90", aggfunc="max").rename(index={"relerr_q90": "worst"})]).round(2))
+def k_needed_below(ks, v, target):
+    v = np.minimum.accumulate(v); ok = np.where(v <= target)[0]
+    if len(ok) == 0: return np.inf
+    i = ok[0]
+    if i == 0: return float(ks[0])
+    x0, x1 = np.log(ks[i - 1]), np.log(ks[i]); y0, y1 = v[i - 1], v[i]; return float(np.exp(x0 + (target - y0) / (y1 - y0) * (x1 - x0)))
+TG6 = [("whole distribution, mean KS distance <= 0.10", "ks_mean", 0.10), ("whole distribution, mean KS distance <= 0.05", "ks_mean", 0.05), ("90th percentile, relative RMSE <= 0.30", "relerr_q90", 0.30)]
+need6 = []
+for label, col, tgt in TG6:
+    for method in ["frame-aware, family known", "frame-aware, family chosen by likelihood", "naive sample"]:
+        ks_ = np.array([k_needed_below(np.sort(dist6[(dist6.kernel == key[0]) & (dist6.scale == key[1]) & (dist6.method == method)].k.values), dist6[(dist6.kernel == key[0]) & (dist6.scale == key[1]) & (dist6.method == method)].sort_values("k")[col].values, tgt) for key in KERNELS])
+        need6.append(dict(target=label, method=method, pairs_median_kernel=np.median(ks_), pairs_worst_kernel=ks_.max(), n_kernels_not_reached=int(np.isinf(ks_).sum())))
+need6 = pd.DataFrame(need6); need6.round(1).to_csv(RES / "power_dispersal_distribution_needed.csv", index=False); display(need6.round(1))
+# Samples needed: pairs -> mosquitoes with the 80% Poisson criterion, across the plausible range of N for AnoKin
+rows = []
+for q in need6[need6.method == "frame-aware, family chosen by likelihood"].itertuples():
+    for which, k in [("median kernel", q.pairs_median_kernel), ("worst kernel", q.pairs_worst_kernel)]:
+        if not np.isfinite(k): continue
+        kk = int(np.ceil(k))
+        for N_e in NE_ANOKIN: rows.append(dict(target=q.target, kernel_case=which, pairs_needed=kk, N_e=N_e, samples_80pct=n_for_E(gamma.ppf(0.8, kk), N_e, SCEN["GRM + QC"]["r"])))
+s6 = pd.DataFrame(rows); s6.to_csv(RES / "power_dispersal_distribution_samples.csv", index=False)
+print("Mosquitoes to genotype (GRM + QC, family chosen by likelihood, 80% chance of reaching the number of pairs):")
+display(s6.pivot_table(index=["target", "kernel_case", "pairs_needed"], columns="N_e", values="samples_80pct"))
+""")
 md("## Summary")
 code("""
 g = power[(power.N_nominal == 100000) & (power.kappa == "equal family weights") & (power.n == 2000)].set_index("scenario")
@@ -345,6 +593,10 @@ nn = need[(need.scenario == "GRM + QC") & (need.N_e == 100000)].set_index("targe
 print(f"Samples needed at N_e = 100,000 (GRM + QC): CV 0.45 -> {nn[0.45]:,}, 0.30 -> {nn[0.30]:,}, 0.20 -> {nn[0.20]:,}, 0.10 -> {nn[0.10]:,}")
 fk = fa[fa.method == "frame-aware, family known"].groupby("k").rel_rmse.median(); nv = fa[fa.method == "naive sample mean"].groupby("k").rel_rmse.median()
 print("Dispersal: median relative RMSE of the true mean sibling distance, frame-aware (family known) " + ", ".join(f"k={k}: {v:.2f}" for k, v in fk.items()) + "; naive " + ", ".join(f"k={k}: {v:.2f}" for k, v in nv.items()) + f"; edge effect {frame.edge_effect.min():.2f} to {frame.edge_effect.max():.2f}.")
+
+sd = snd[(snd.scenario == "GRM + QC") & (snd.kernel_case == "median kernel")].set_index(["target", "N_e"]).samples_80pct
+for t_ in ["median distance, relative RMSE <= 0.30", "median distance, relative RMSE <= 0.20", "kernel family identified in >= 80%", "mean distance, relative RMSE <= 0.20"]:
+    print(f"Samples for {t_} (GRM + QC, median kernel, 80% chance): " + ", ".join(f"N_e = {n_:,}: {sd[(t_, n_)]:,}" for n_ in NE))
 """)
 
 nb = nbf.v4.new_notebook(cells=C)
