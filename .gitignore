@@ -10,8 +10,16 @@ skills/
 spatial/
 CLAUDE.md
 docs/paper-plan.md
+docs/.md-review/
+docs/*.comments.json
+docs/*.suggestions.json
+docs/manuscript_pre_language_pass.md
+docs/manuscript_v1_single_file.md
+docs/*.pdf
+scripts/fig_ibd_validation.py
 .vscode/
 ServiceSpecification-*.pdf
+.ginkgo/ 
 
 # Python / Jupyter
 __pycache__/
@@ -21,3 +29,6 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# third-party tools built locally (see scripts/build_pedsim.sh)
+tools/
